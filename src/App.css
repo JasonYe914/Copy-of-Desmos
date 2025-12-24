@@ -1,0 +1,6 @@
+.main-content {
+  flex: 1;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
