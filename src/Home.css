@@ -1,6 +1,95 @@
+:root{
+    --imagewidth: 150px; 
+    --imageheight: 150px;
+}
+
 .home-container{
     background-image: url('./public/final-bg.png');
     margin-bottom: 100px; 
     height: 600px;
     width: 1575px; 
 }
+
+.images-container{
+    display:flex;
+    justify-content: center;   
+    align-self: center;
+    width: 50%; 
+    overflow-x: auto; 
+}
+
+.images-container::-webkit-scrollbar{
+    display: none; 
+}
+
+.group{
+    display: flex; 
+    gap: 50px; 
+    animation: slideIn 5s infinite linear; 
+    padding-right: 5em;
+}
+
+
+.image-one, .image-two, .image-three, .image-four, .image-five{
+    flex: 0 0 5em; 
+    width: var(--imagewidth);
+    height: var(--imageheight);
+    margin-top: 50px; 
+}
+
+.text-container{
+    display: flex; 
+    flex-direction: column;
+    margin-left: 110px;
+} 
+
+.nav-buttons{
+    display:flex; 
+    flex-direction: column;
+    width: 300px;
+    height: 200px;
+    margin-left: 85px; 
+    gap: 5px; 
+}
+
+.twod-button, .threed-button{
+    background-color: #4fb9af;
+    color: black;
+    border: none;
+    padding: 12px 24px;
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 18px;
+} 
+
+.button{
+    text-decoration: none;
+    color: #000;
+}
+
+.button:hover{
+    background-color: #369995;
+}
+
+.header-one{
+    font-size: 50px;
+    margin-top: 100px;
+    color: #303333;
+    text-align: left;
+}
+
+.header-two{
+    font-size: 24px;
+    color: #303333;
+    text-align: left;
+}
+
+@keyframes slideIn {
+    from {
+        translate: 0;
+    }
+    to {
+        translate: -80%; 
+    }
+}
+
