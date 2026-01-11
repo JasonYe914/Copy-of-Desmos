@@ -1,0 +1,27 @@
+.container{
+  display: flex;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  margin-top: 55px; 
+}
+
+.canva {
+  flex: 1;
+  background-color: #ffffff;
+  cursor: crosshair;
+  user-select: none;
+  display: block;
+}
+
+.equations-sidebar {
+  margin-top: 10px; 
+  display: flex;
+  flex-direction: column;
+  width: 500px;
+  background-color: #fdfdfd;
+  border-left: 1px solid #e0e0e0;
+  padding: 12px;
+  overflow-y: auto;
+
+}
