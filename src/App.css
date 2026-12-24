@@ -1,14 +1,46 @@
 .main-content {
   flex: 1;
-  box-sizing: border-box;
   display: flex;
   flex-direction: column;
 }
 
-.fine-print {
+/* Routes without a page yet (/3D, /Login) leave the container empty. */
+.main-content:empty {
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-5) var(--space-3);
   text-align: center;
-  font-size: 0.8em;
-  color: #888;
-  margin: 10px 0;
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 40px 40px;
 }
 
+.main-content:empty::before {
+  content: "";
+  width: 384px;
+  height: 288px;
+  background: url('/art/empty-plot.svg') center / contain no-repeat;
+}
+
+.main-content:empty::after {
+  content: "Nothing is plotted here yet.";
+  margin-top: var(--space-3);
+  font-size: var(--text-lg);
+}
+
+.fine-print {
+  margin: 0;
+  padding: var(--space-4) var(--space-3);
+  text-align: center;
+  font-size: var(--text-sm);
+  color: var(--sea-foam);
+  background: var(--ink);
+}
+
+@media (max-width: 719px) {
+  .main-content:empty::before {
+    width: 288px;
+    height: 216px;
+  }
+}
