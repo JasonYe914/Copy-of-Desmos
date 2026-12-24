@@ -1,7 +1,39 @@
 :root {
-  font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
+  --paper: #F3F9FB;
+  --surface: #FFFFFF;
+  --grid-line: #CFE6EF;
+  --rule: #A9CBDA;
+  --ink: #0B2447;
+  --ink-soft: #4A6078;
+  --sea-deep: #0A4BA8;
+  --sea-deeper: #083A85;
+  --sea-mid: #2B8FCB;
+  --sea-light: #52CFDF;
+  --sea-foam: #A8E6EC;
+  --teal: #4FB9AF;
+  --teal-deep: #0B7F73;
+  --sun: #FFC53D;
+  --sun-deep: #E5A315;
+  --coral: #F2703C;
+
+  --font-ui: Bahnschrift, "DIN Alternate", "Roboto Condensed", system-ui, sans-serif;
+  --font-math: "Cambria Math", Cambria, "STIX Two Text", Georgia, serif;
+
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-md: 18px;
+  --text-lg: 22px;
+  --text-xl: 28px;
+  --text-hero: clamp(44px, 7vw, 88px);
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 16px;
+  --space-4: 24px;
+  --space-5: 40px;
+  --space-6: 80px;
+
+  --nav-height: 64px;
 
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -9,42 +41,86 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
-a {
-  text-decoration: inherit;
-}
-a:hover {
-  text-decoration: underline;
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
 body {
   margin: 0;
-  display: flex;
-  place-items: center;
   min-width: 320px;
-  min-height: 100vh;
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--paper);
 }
 
-h1 {
-  font-size: 3.2em;
-  line-height: 1.1;
+#root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
 }
 
-button {
-  border-radius: 8px;
-  border: 1px solid transparent;
-  padding: 0.6em 1.2em;
-  font-size: 1em;
-  font-weight: 500;
-  font-family: inherit;
-  background-color: #1a1a1a;
-  cursor: pointer;
-  transition: border-color 0.25s;
-}
-button:hover {
-  border-color: #646cff;
-}
-button:focus,
-button:focus-visible {
-  outline: 4px auto -webkit-focus-ring-color;
+:focus-visible {
+  outline: 3px solid var(--sea-deep);
+  outline-offset: 2px;
 }
 
+/* The stepped pixel corners come from four hard shadows, so the margin reserves room for them. */
+.button {
+  --button-fill: var(--surface);
+  --button-edge: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  margin: var(--space-1);
+  padding: 0 var(--space-3);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  color: var(--ink);
+  background: var(--button-fill);
+  box-shadow:
+    0 -4px 0 var(--button-edge),
+    4px 0 0 var(--button-edge),
+    0 4px 0 var(--button-edge),
+    -4px 0 0 var(--button-edge);
+  transition: background-color 120ms, box-shadow 120ms, transform 120ms;
+}
+
+.button:focus-visible {
+  outline-offset: 6px;
+}
+
+.button:active {
+  transform: translateY(2px);
+}
+
+.button--primary {
+  --button-fill: var(--sun);
+  --button-edge: var(--sun);
+}
+
+.button--primary:hover {
+  --button-fill: var(--sun-deep);
+  --button-edge: var(--sun-deep);
+}
+
+.button--secondary:hover {
+  --button-fill: var(--sea-foam);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

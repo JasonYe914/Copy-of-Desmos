@@ -1,27 +1,144 @@
-.container{
+.container {
   display: flex;
-  height: 100%;
+  flex: none;
   width: 100%;
-  overflow: hidden;
-  margin-top: 55px; 
+  height: calc(100dvh - var(--nav-height));
+  margin: 0;
 }
 
-.canva {
+.graph-panel {
+  position: relative;
   flex: 1;
-  background-color: #ffffff;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+/* Absolute, so the canvas can't affect the size of the panel it is measured from. */
+.canva {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
   cursor: crosshair;
   user-select: none;
-  display: block;
 }
 
 .equations-sidebar {
-  margin-top: 10px; 
   display: flex;
   flex-direction: column;
-  width: 500px;
-  background-color: #fdfdfd;
-  border-left: 1px solid #e0e0e0;
-  padding: 12px;
-  overflow-y: auto;
+  flex: none;
+  width: 360px;
+  min-height: 0;
+  background: var(--surface);
+  border-left: 2px solid var(--ink);
+}
 
+.equations-sidebar h2 {
+  margin: 0;
+  padding: var(--space-3);
+  font-size: var(--text-xl);
+  font-weight: 400;
+  line-height: 1.2;
+  border-bottom: 2px solid var(--ink);
+}
+
+.equations-sidebar::after {
+  content: "";
+  flex: none;
+  height: 60px;
+  margin-top: auto;
+  background: url('/art/wave.svg') left bottom / 120px 60px repeat-x;
+}
+
+.expression-list {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.expression-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 48px;
+  padding: 0 var(--space-3);
+  border-bottom: 1px solid var(--rule);
+}
+
+.expression-row:hover {
+  background: var(--paper);
+}
+
+/* Drawn inside the row so the scrolling list can't clip it. */
+.expression-row:focus-within {
+  outline: 3px solid var(--sea-deep);
+  outline-offset: -3px;
+}
+
+.swatch {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--surface);
+}
+
+.expression-row input {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  padding: 0;
+  font-family: var(--font-math);
+  font-size: 20px;
+  font-style: italic;
+  font-synthesis: style;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+}
+
+.expression-row input:focus-visible {
+  outline: none;
+}
+
+.expression-row input::placeholder {
+  color: var(--ink-soft);
+  opacity: 1;
+}
+
+.equations-hint {
+  margin: 0;
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--ink-soft);
+}
+
+@media (max-width: 819px) {
+  .container {
+    flex-direction: column;
+    height: auto;
+  }
+
+  .graph-panel {
+    flex: none;
+    height: 55dvh;
+  }
+
+  .equations-sidebar {
+    width: 100%;
+    border-left: 0;
+    border-top: 2px solid var(--ink);
+  }
+
+  .equations-sidebar::after {
+    display: none;
+  }
+
+  .expression-list {
+    overflow-y: visible;
+  }
 }
