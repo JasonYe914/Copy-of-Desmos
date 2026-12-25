@@ -25,6 +25,27 @@ describe('integrate', () => {
   })
 
   it.each([
+    ['e^(-x)', 0, 100000, 1],
+    ['e^(-x)', 100000, 0, -1],
+    ['e^(-x^2)', -5000, 5000, Math.sqrt(Math.PI)],
+    ['e^(-x^2)', -100000, 100000, Math.sqrt(Math.PI)],
+  ])('%s from %s to %s on a range far wider than the curve', (text, a, b, expected) => {
+    const result = integrate(fn(text), a, b)
+    expect(result.status).toBe('ok')
+    expect(result.value).toBeCloseTo(expected, 6)
+  })
+
+  it.each([
+    ['e^(-(x-3)^2)', -100000, 100000, Math.sqrt(Math.PI)],
+    ['e^(-((x-3000)*1000)^2)', 0, 100000, Math.sqrt(Math.PI) / 1000],
+    ['e^(-(x-3012.3)^2)', 0, 100000, Math.sqrt(Math.PI)],
+  ])('%s from %s to %s is right or has no value', (text, a, b, expected) => {
+    const result = integrate(fn(text), a, b)
+    if (result.status === 'ok') expect(result.value / expected).toBeCloseTo(1, 6)
+    else expect(result.status).toBe('unreliable')
+  })
+
+  it.each([
     ['1/x', -1, 1, 0],
     ['1/x', 0, 1, 0],
     ['1/x^2', -1, 1, 0],
@@ -63,6 +84,12 @@ describe('differentiate', () => {
     const slope = slopeOf('x^3-3x')
     expect(slope.formula).toBe('3x² − 3')
     expect(slope.evaluate(2)).toBe(9)
+  })
+
+  it('writes log bases exactly', () => {
+    expect(slopeOf('log(x)').formula).toContain('ln(10)')
+    expect(slopeOf('log(x, 3)').formula).toContain('ln(3)')
+    expect(slopeOf('log(x)').evaluate(2)).toBeCloseTo(1 / (2 * Math.LN10), 12)
   })
 
   it('has no slope where the function is undefined or has a corner', () => {

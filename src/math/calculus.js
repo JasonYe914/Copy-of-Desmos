@@ -29,6 +29,20 @@ function numericSlope(f, x) {
   return isCorner ? NaN : slope
 }
 
+// mathjs would work out ln(10) as 0.434294..., so for the formula a constant base is written as a name.
+function withNamedLogBases(node) {
+  const mapped = node.map(withNamedLogBases)
+  if (!mapped.isFunctionNode) return mapped
+  let base = null
+  if (mapped.fn.name === 'log10') base = new math.ConstantNode(10)
+  else if (mapped.fn.name === 'log' && mapped.args.length === 2) base = mapped.args[1]
+  if (!base || base.filter(part => part.isSymbolNode && part.name === 'x').length > 0) return mapped
+  return new math.OperatorNode('/', 'divide', [
+    new math.FunctionNode('log', [mapped.args[0]]),
+    new math.SymbolNode(`ln(${formatFormula(base)})`),
+  ])
+}
+
 // equation is a parsed equation of kind 'y'. The slope is NaN where there is no tangent
 // and ±Infinity where the tangent is vertical.
 export function differentiate(equation) {
@@ -38,7 +52,7 @@ export function differentiate(equation) {
   try {
     const derivative = math.derivative(equation.node, 'x')
     const code = derivative.compile()
-    formula = formatFormula(derivative)
+    formula = formatFormula(math.derivative(withNamedLogBases(equation.node), 'x'))
     symbolic = x => {
       try {
         const slope = code.evaluate({ x })
@@ -97,18 +111,52 @@ function gaussKronrod(f, a, b) {
   const half = (b - a) / 2
   let kronrod = 0
   let gauss = 0
+  let largest = 0
   KRONROD_NODES.forEach((node, i) => {
-    const values = node === 0 ? f(center) : f(center - half * node) + f(center + half * node)
-    kronrod += KRONROD_WEIGHTS[i] * values
-    if (i % 2 === 1) gauss += GAUSS_WEIGHTS[(i - 1) / 2] * values
+    const low = f(center - half * node)
+    const high = node === 0 ? 0 : f(center + half * node)
+    kronrod += KRONROD_WEIGHTS[i] * (low + high)
+    if (i % 2 === 1) gauss += GAUSS_WEIGHTS[(i - 1) / 2] * (low + high)
+    largest = Math.max(largest, Math.abs(low), Math.abs(high))
   })
-  return { a, b, value: kronrod * half, error: Math.abs(kronrod - gauss) * Math.abs(half) }
+  let error = Math.abs(kronrod - gauss) * Math.abs(half)
+
+  // Both rules agree on zero when every node misses a narrow bump, so an end that is far
+  // larger than anything the nodes saw counts as error too.
+  for (const end of [f(a), f(b)]) {
+    if (Number.isFinite(end) && Math.abs(end) > 2 * largest) {
+      error = Math.max(error, Math.abs(end * (b - a)))
+    }
+  }
+  return { a, b, value: kronrod * half, error }
+}
+
+// The index of the first of the sorted values that is greater than x
+function firstAbove(sorted, x) {
+  let low = 0
+  let high = sorted.length
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (sorted[middle] > x) high = middle
+    else low = middle + 1
+  }
+  return low
+}
+
+// Cuts a to b at every seed in between, keeping the direction from a to b.
+function seededEdges(seeds, a, b) {
+  const inside = seeds.slice(firstAbove(seeds, Math.min(a, b)), firstAbove(seeds, Math.max(a, b)))
+  if (inside.at(-1) === Math.max(a, b)) inside.pop()
+  if (a > b) inside.reverse()
+  return [a, ...inside, b]
 }
 
 // Keeps splitting whichever interval has the largest error. a may be greater than b.
+// The seeds are where the first intervals end, so that no one interval is too wide to see a bump.
 // A lenient run returns its best answer and leaves the caller to judge the error.
-function adapt(f, a, b, tolerance = 1e-10, lenient = false) {
-  let parts = [gaussKronrod(f, a, b)]
+function adapt(f, a, b, seeds, tolerance = 1e-10, lenient = false) {
+  const edges = seededEdges(seeds, a, b)
+  let parts = edges.slice(1).map((end, i) => gaussKronrod(f, edges[i], end))
   const lastSplit = lenient ? 40 : 399
   for (let split = 0; ; split++) {
     const value = parts.reduce((total, part) => total + part.value, 0)
@@ -132,7 +180,7 @@ function adapt(f, a, b, tolerance = 1e-10, lenient = false) {
 }
 
 // Integrates from a singular point to end, using shells that halve as they close in on the point.
-function towards(f, singular, end) {
+function towards(f, singular, end, seeds) {
   const shells = []
   let error = 0
   for (let k = 0; k < SHELL_COUNT; k++) {
@@ -140,7 +188,7 @@ function towards(f, singular, end) {
     const far = singular + (end - singular) * 2 ** -k
     let shell
     try {
-      shell = adapt(f, near, far, 1e-8, true)
+      shell = adapt(f, near, far, seeds, 1e-8, true)
     } catch (problem) {
       // Overflowing on the way in is the fault of the singular point, not of where it happened.
       if (problem.status === 'diverges') throw new IntegralProblem('diverges', singular)
@@ -197,10 +245,27 @@ function findPeak(f, a, b) {
   return atC > atD ? c : d
 }
 
+// Evenly spaced inputs from a to b
+function scanPoints(a, b) {
+  return Array.from({ length: SCAN_STEPS + 1 }, (_, i) =>
+    i === SCAN_STEPS ? b : a + ((b - a) * i) / SCAN_STEPS)
+}
+
+// The scan points, plus points packed ever closer around 0 and the bounds. On a very wide
+// range the scan alone steps right over anything narrow near those places.
+function seedPoints(a, b) {
+  const seeds = scanPoints(a, b)
+  for (const center of [0, a, b]) {
+    for (let offset = 1e-6; offset < b - a; offset *= 1.25) {
+      seeds.push(center - offset, center + offset)
+    }
+  }
+  return seeds.filter(x => x >= a && x <= b).sort((p, q) => p - q)
+}
+
 // The inputs between a and b where f is non-finite, jumps or spikes.
 function findSingularPoints(f, a, b) {
-  const xs = Array.from({ length: SCAN_STEPS + 1 }, (_, i) =>
-    i === SCAN_STEPS ? b : a + ((b - a) * i) / SCAN_STEPS)
+  const xs = scanPoints(a, b)
   const ys = xs.map(x => f(x))
   const points = []
 
@@ -250,6 +315,7 @@ export function integrate(f, a, b) {
   try {
     const singular = new Set(findSingularPoints(f, a, b))
     const edges = [...new Set([a, ...singular, b])].sort((p, q) => p - q)
+    const seeds = seedPoints(a, b)
     let value = 0
     let shellError = 0
     let worstShells = { error: 0, at: a }
@@ -258,10 +324,10 @@ export function integrate(f, a, b) {
     function addHalf(end, middle) {
       const sign = end < middle ? 1 : -1
       if (!singular.has(end)) {
-        value += sign * adapt(f, end, middle).value
+        value += sign * adapt(f, end, middle, seeds).value
         return
       }
-      const half = towards(f, end, middle)
+      const half = towards(f, end, middle, seeds)
       value += sign * half.value
       shellError += half.error
       if (half.error > worstShells.error) worstShells = { error: half.error, at: end }
