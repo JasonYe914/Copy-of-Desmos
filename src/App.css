@@ -4,7 +4,7 @@
   flex-direction: column;
 }
 
-/* Routes without a page yet (/3D, /Login) leave the container empty. */
+/* Routes without a page yet (such as /3D) leave the container empty. */
 .main-content:empty {
   align-items: center;
   justify-content: center;

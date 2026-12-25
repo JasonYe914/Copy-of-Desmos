@@ -29,18 +29,12 @@
 .nav-texts {
   display: flex;
   gap: var(--space-4);
-  margin-left: var(--space-5);
+  margin-left: auto;
   color: var(--ink-soft);
 }
 
 .nav-texts p {
   margin: 0;
-}
-
-.nav-links {
-  display: flex;
-  gap: var(--space-2);
-  margin-left: auto;
 }
 
 @media (max-width: 719px) {

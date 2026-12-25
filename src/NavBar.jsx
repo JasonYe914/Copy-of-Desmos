@@ -13,10 +13,6 @@ function navBar() {
                 <p>Resources</p>
                 <p>Partnership</p>
             </div>
-            <div className="nav-links"> 
-                <Link className="button button--secondary" to="/Login">Login</Link>
-                <Link className="button button--primary" to="/3D">Sign-up</Link>
-            </div>
         </div>
     )
 }
