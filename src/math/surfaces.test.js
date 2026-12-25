@@ -75,6 +75,63 @@ describe('buildSurface', () => {
   })
 })
 
+// How many triangles have points on both sides of a pole. branch(x, y) changes only across one.
+function wallCount(mesh, branch) {
+  const steps = 8
+  return triangles(mesh).filter(({ corners: [a, b, c] }) => {
+    const branches = new Set()
+    for (let i = 0; i <= steps; i++) {
+      for (let j = 0; i + j <= steps; j++) {
+        const [x, y] = [0, 1].map(axis => a[axis] + ((b[axis] - a[axis]) * i + (c[axis] - a[axis]) * j) / steps)
+        branches.add(branch(x, y))
+      }
+    }
+    return branches.size > 1
+  }).length
+}
+
+const tanBranch = angle => Math.floor(angle / Math.PI + 0.5)
+
+describe('buildSurface near poles', () => {
+  it.each([
+    ['tan(x)', 20, x => Math.tan(x), x => tanBranch(x)],
+    ['tan(x+y)', 20, (x, y) => Math.tan(x + y), (x, y) => tanBranch(x + y)],
+    ['tan(xy)', 10, (x, y) => Math.tan(x * y), (x, y) => tanBranch(x * y)],
+    ['tan(xy)', 20, (x, y) => Math.tan(x * y), (x, y) => tanBranch(x * y)],
+    ['1/(x^2+y^2-4)', 10, (x, y) => 1 / (x * x + y * y - 4), (x, y) => Math.sign(x * x + y * y - 4)],
+    ['1/(x^2+y^2-4)', 20, (x, y) => 1 / (x * x + y * y - 4), (x, y) => Math.sign(x * x + y * y - 4)],
+    ['1/(xy)', 5, (x, y) => 1 / (x * y), (x, y) => `${x > 0} ${y > 0}`],
+    ['1/(xy)', 50, (x, y) => 1 / (x * y), (x, y) => `${x > 0} ${y > 0}`],
+    // Poles with the same sign on both sides, and two poles close together
+    ['1/(x-0.3)^2', 20, x => 1 / (x - 0.3) ** 2, x => x > 0.3],
+    ['1/((x-0.31)(x-0.33))', 50, x => 1 / ((x - 0.31) * (x - 0.33)), x => `${x > 0.31} ${x > 0.33}`],
+  ])('has no wall in %s at range %i', (_, range, f, branch) => {
+    const mesh = buildSurface(f, range)
+    expect(mesh.positions.length).toBeGreaterThan(0)
+    expect(wallCount(mesh, branch)).toBe(0)
+  })
+
+  it.each([
+    ['x^3', 20, x => x ** 3],
+    ['x^2 y', 20, (x, y) => x * x * y],
+    ['exp(x)', 10, x => Math.exp(x)],
+    ['sin(5x)', 10, x => Math.sin(5 * x)],
+  ])('leaves no holes in %s at range %i', (_, range, f) => {
+    // The share of the floor that is under or over a part of the surface inside the box
+    const samples = 1000
+    let inside = 0
+    for (let i = 0; i < samples; i++) {
+      for (let j = 0; j < samples; j++) {
+        const [x, y] = [i, j].map(k => -range + ((k + 0.5) / samples) * 2 * range)
+        if (Math.abs(f(x, y)) <= range) inside++
+      }
+    }
+    const expected = (inside / samples ** 2) * (2 * range) ** 2
+    const shadow = triangles(buildSurface(f, range)).reduce((total, { corners }) => total + faceCross(corners)[2] / 2, 0)
+    expect(Math.abs(shadow / expected - 1)).toBeLessThan(0.02)
+  })
+})
+
 describe('buildImplicitSurface', () => {
   it('builds a sphere with outward normals', () => {
     const mesh = buildImplicitSurface((x, y, z) => x * x + y * y + z * z - 9, 5)

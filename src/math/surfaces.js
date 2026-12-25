@@ -1,10 +1,15 @@
-import { findBreak, findCrossing } from '../shared/curves.js'
+import { findCrossing } from '../shared/curves.js'
 
 // Both builders return unindexed triangles as { positions, normals }, three numbers per vertex.
 
 const MAX_SPLITS = 4
 const MAX_CELLS = 20000
 const EDGE_STEPS = 20
+// How many times an interval that isn't straight is halved before it is bisected to look for a jump
+const BREAK_SPLITS = 2
+// Uneven, so that sample points are less likely to fall in step with a repeating function
+const SPLIT = 0.382
+const BREAK_STEPS = 10
 // The six tetrahedra around a cube's diagonal. In a corner number, bit 0 is x, bit 1 is y and bit 2 is z.
 const TETRAHEDRA = [[0, 1, 3, 7], [0, 3, 2, 7], [0, 2, 6, 7], [0, 6, 4, 7], [0, 4, 5, 7], [0, 5, 1, 7]]
 
@@ -56,8 +61,8 @@ export function buildSurface(f, range, divisions = 64) {
   const last = divisions * size
   const spacing = (2 * range) / last
   const nudge = range * 1e-5
-  // An edge that changes height by more than this is checked for being a jump.
-  const steep = range / 2
+  // Heights closer than this to a straight line count as straight.
+  const straight = range / 100
 
   const vertices = new Map()
   function vertex(column, row) {
@@ -95,15 +100,61 @@ export function buildSurface(f, range, divisions = 64) {
     }
   }
 
+  // Only what is inside the box matters. Flattening the rest keeps steep curves such as exp(x) from looking broken.
+  const flatten = z => Math.min(Math.max(z, -2 * range), 2 * range)
+
+  // Like findBreak, but it gives up much sooner: across a jump or pole the change doesn't shrink.
+  function jumps(g, start, startValue, end, endValue) {
+    const change = Math.abs(endValue - startValue)
+    if (change <= straight) return false
+    for (let i = 0; i < BREAK_STEPS; i++) {
+      const middle = (start + end) / 2
+      const value = g(middle)
+      if (!Number.isFinite(value)) return true
+      if (Math.abs(value - startValue) > Math.abs(endValue - value)) {
+        end = middle
+        endValue = value
+      } else {
+        start = middle
+        startValue = value
+      }
+      if (Math.abs(endValue - startValue) < change * 0.1) return false
+    }
+    return Math.abs(endValue - startValue) > change * 0.5
+  }
+
+  // A point that shoots out of the box, far from the straight line, is a spike between the two ends.
+  // Flattening would make it look continuous.
+  const isSpike = (value, chord) => Math.abs(value) > range && Math.abs(value - chord) > range / 2
+
+  function isBroken(g, start, startValue, end, endValue, splits) {
+    const middle = start + (end - start) * SPLIT
+    const value = g(middle)
+    const chord = startValue + (endValue - startValue) * SPLIT
+    if (!Number.isFinite(value) || isSpike(value, chord)) return true
+    if (Math.abs(value - chord) <= straight) return false
+    if (splits > 0) {
+      return isBroken(g, start, startValue, middle, value, splits - 1)
+        || isBroken(g, middle, value, end, endValue, splits - 1)
+    }
+    return jumps(g, start, startValue, middle, value) || jumps(g, middle, value, end, endValue)
+  }
+
+  // Whether there is a jump or pole on the way between two vertices. The ends alone can't tell, because
+  // the height on both sides of a pole may be nearly the same, so points in between are looked at too.
   // Neighbouring cells share edges, so each one is checked once.
   const breaks = new Map()
   function hasBreak(from, to) {
-    if (Math.abs(to[2] - from[2]) <= steep) return false
     const key = `${from[0]} ${from[1]} ${to[0]} ${to[1]}`
     if (!breaks.has(key)) {
-      const along = from[1] === to[1] ? 0 : 1
-      const onEdge = along === 0 ? x => f(x, from[1]) : y => f(from[0], y)
-      breaks.set(key, findBreak(onEdge, from[along], from[2], to[along], to[2]) !== null)
+      const g = t => flatten(f(from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t))
+      const start = flatten(from[2])
+      const end = flatten(to[2])
+      const middle = g(SPLIT)
+      // Halved before the first test, so that one point in line by chance can't hide a pole.
+      breaks.set(key, !Number.isFinite(middle) || isSpike(middle, start + (end - start) * SPLIT)
+        || isBroken(g, 0, start, SPLIT, middle, BREAK_SPLITS)
+        || isBroken(g, SPLIT, middle, 1, end, BREAK_SPLITS))
     }
     return breaks.get(key)
   }
@@ -189,7 +240,9 @@ export function buildSurface(f, range, divisions = 64) {
     ]
     const allFinite = corners.every(corner => Number.isFinite(corner[2]))
 
-    if (allFinite && !corners.some((corner, k) => hasBreak(corner, corners[(k + 1) % 4]))) {
+    // The diagonals catch a pole that runs through the cell without crossing its sides twice.
+    const sides = [[0, 1], [1, 2], [3, 2], [0, 3], [0, 2], [1, 3]]
+    if (allFinite && !sides.some(([from, to]) => hasBreak(corners[from], corners[to]))) {
       // Drawn at the end, when it is known how finely the neighbours were split
       wholeCells.push(cells[i])
       continue
