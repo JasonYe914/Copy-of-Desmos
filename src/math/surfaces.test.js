@@ -57,10 +57,21 @@ describe('buildSurface', () => {
     for (const { corners } of triangles(mesh)) expect(spansBothSigns(corners.map(corner => corner[2]))).toBe(false)
   })
 
-  it('has no NaN at the edge of the domain', () => {
+  it('takes a dome down to its rim without NaN', () => {
     const mesh = buildSurface((x, y) => Math.sqrt(9 - x * x - y * y), 5)
     expect(mesh.positions.every(Number.isFinite)).toBe(true)
     expect(mesh.normals.every(Number.isFinite)).toBe(true)
+
+    // The lowest height reached in each 2 degree slice around the rim
+    const lowest = Array(180).fill(Infinity)
+    for (const { corners } of triangles(mesh)) {
+      for (const [x, y, z] of corners) {
+        expect(Math.hypot(x, y)).toBeLessThanOrEqual(3 + 1e-6)
+        const slice = Math.floor(((Math.atan2(y, x) + Math.PI) / (2 * Math.PI)) * 180) % 180
+        lowest[slice] = Math.min(lowest[slice], z)
+      }
+    }
+    expect(Math.max(...lowest)).toBeLessThan(0.05)
   })
 })
 

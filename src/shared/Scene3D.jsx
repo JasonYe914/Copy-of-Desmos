@@ -7,7 +7,7 @@ import { PLOT_COLORS, formatTick, niceStep, prefersReducedMotion } from './plot.
 // Half the width of the box on screen, in world units, whatever the range is.
 const BOX = 5
 const Z_UP = [-Math.PI / 2, 0, 0]
-const CAMERA_POSITION = [12, 12, 19]
+const CAMERA_POSITION = [7, 21, 12]
 const FIELD_OF_VIEW = 40
 const DISTANCE_LIMITS = { min: 6, max: 90 }
 const ZOOM_STEP = 1.25
