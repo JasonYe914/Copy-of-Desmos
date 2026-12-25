@@ -4,10 +4,10 @@ import './Navbar.css'
 function navBar() {
     return (
         <div className="navbar">
-            <div className="brand">
+            <Link className="brand" to="/">
                 <img src="/art/logo.svg" alt="" width="32" height="32" />
                 <h1 className="brand-name">Visualize</h1>
-            </div>
+            </Link>
             <div className="nav-texts">
                 <p>Math Tools</p>
                 <p>Resources</p>

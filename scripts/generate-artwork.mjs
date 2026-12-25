@@ -105,32 +105,47 @@ function drawSailboat(canvas, left, top, sailColor) {
   })
 }
 
-// The hero landscape. Heights are counted in cells from the bottom edge.
-function drawScene() {
-  const canvas = createCanvas(325, 70)
-  const seaLevel = 18
-  const set = (column, level, color) => canvas.set(column, canvas.height - 1 - level, color)
+// The hero is split into layers so that parts of it can move on their own.
+// Heights are counted in cells from the bottom edge of the scene.
+const SEA_LEVEL = 18
 
-  // Haze above the horizon
+function createLayer(width = 325, height = 70) {
+  const canvas = createCanvas(width, height)
+  const set = (column, level, color) => canvas.set(column, height - 1 - level, color)
+  return { canvas, set }
+}
+
+// Haze above the horizon
+function drawHaze() {
+  const { canvas, set } = createLayer()
+  const seaLevel = SEA_LEVEL
   for (let level = seaLevel; level < 44; level++) {
     const density = 0.75 * (1 - (level - seaLevel) / 26)
     for (let column = 0; column < canvas.width; column++) {
       if (isDithered(column, level, density)) set(column, level, COLOR.seaFoam)
     }
   }
+  return canvas
+}
 
-  // Sun: a circle
+// A circle. Dithering follows its starting cell in the scene.
+function drawSun() {
   const sun = { column: 207, level: 48, radius: 15 }
+  const size = 2 * sun.radius + 1
+  const { canvas, set } = createLayer(size, size)
   for (let dy = -sun.radius; dy <= sun.radius; dy++) {
     for (let dx = -sun.radius; dx <= sun.radius; dx++) {
       if (dx * dx + dy * dy > (sun.radius + 0.4) ** 2) continue
-      const column = sun.column + dx
-      const level = sun.level + dy
       const depth = (sun.radius - dy) / (2 * sun.radius)
-      set(column, level, isDithered(column, level, depth * 1.5 - 0.45) ? COLOR.coral : COLOR.sun)
+      const isCoral = isDithered(sun.column + dx, sun.level + dy, depth * 1.5 - 0.45)
+      set(sun.radius + dx, sun.radius + dy, isCoral ? COLOR.coral : COLOR.sun)
     }
   }
+  return canvas
+}
 
+function drawClouds() {
+  const { canvas, set } = createLayer()
   const clouds = [
     { column: 236, level: 60, spans: [[0, 22], [0, 22], [2, 20], [5, 15], [7, 12]] },
     { column: 168, level: 57, spans: [[0, 14], [0, 14], [3, 11]] },
@@ -144,6 +159,13 @@ function drawScene() {
       }
     })
   }
+  return canvas
+}
+
+// Mountains, hills and sea
+function drawScene() {
+  const { canvas, set } = createLayer()
+  const seaLevel = SEA_LEVEL
 
   // Mountains: absolute values. Later peaks are drawn in front.
   const peaks = [[268, 42], [300, 37], [232, 48], [48, 40], [20, 34], [78, 32]]
@@ -189,7 +211,6 @@ function drawScene() {
     }
   }
 
-  drawSailboat(canvas, 181, canvas.height - 1 - 24, COLOR.surface)
   return canvas
 }
 
@@ -202,6 +223,12 @@ function drawWave() {
     canvas.set(column, top, COLOR.seaLight)
     canvas.rect(column, top + 1, 1, crest, COLOR.seaDeep)
   }
+  return canvas
+}
+
+function drawBoat() {
+  const canvas = createCanvas(SAILBOAT[0].length, SAILBOAT.length)
+  drawSailboat(canvas, 0, 0, COLOR.surface)
   return canvas
 }
 
@@ -350,8 +377,12 @@ function drawEmptyPlot() {
 
 const artwork = {
   logo: drawLogo(),
+  haze: drawHaze(),
+  sun: drawSun(),
+  clouds: drawClouds(),
   scene: drawScene(),
   wave: drawWave(),
+  boat: drawBoat(),
   'empty-plot': drawEmptyPlot(),
   'tool-3d': draw3dIcon(),
   'tool-graphing': drawGraphingIcon(),

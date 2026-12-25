@@ -8,17 +8,35 @@
 .hero {
   --cell: 8px;
   --shift: 0px;
+  /* Cells of deep water under the scene, which hold the wave label. */
+  --sea-floor: 5;
   position: relative;
   overflow: hidden;
-  min-height: 720px;
+  min-height: 760px;
+  animation: wave-phase 6s steps(30) infinite;
   background:
-    url('/art/scene.svg') calc(50% + var(--shift)) 100% / calc(325 * var(--cell)) calc(70 * var(--cell)) no-repeat,
     linear-gradient(90deg, var(--grid-line) 1px, transparent 1px) calc(50% + var(--shift)) 100% / calc(5 * var(--cell)) calc(5 * var(--cell)),
     linear-gradient(var(--grid-line) 1px, transparent 1px) calc(50% + var(--shift)) 100% / calc(5 * var(--cell)) calc(5 * var(--cell)),
     var(--paper);
 }
 
+/* The wave and the tip of its arrow both follow this, which keeps them in step. */
+@property --wave-phase {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+@keyframes wave-phase {
+  to {
+    --wave-phase: 1;
+  }
+}
+
 .hero-text {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
   max-width: 1200px;
   margin: 0 auto;
   padding: var(--space-6) var(--space-4) 0;
@@ -41,9 +59,14 @@
   line-height: 1.35;
 }
 
+.hero-text > * {
+  pointer-events: auto;
+}
+
 .hero-actions {
   display: flex;
   gap: var(--space-2);
+  width: fit-content;
 }
 
 .hero-actions .button {
@@ -52,37 +75,290 @@
   font-size: var(--text-md);
 }
 
-.hero-wave {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  width: calc(100% + 30 * var(--cell));
-  height: calc(15 * var(--cell));
-  /* 162.5 cells is half the scene, which puts the wave on the same pixel grid. */
-  background: url('/art/wave.svg') calc(50% - 162.5 * var(--cell) + var(--shift)) 100% / calc(30 * var(--cell)) calc(15 * var(--cell)) repeat-x;
-  animation: wave-drift 6s steps(30) infinite;
-}
-
-@keyframes wave-drift {
-  to {
-    transform: translateX(calc(-30 * var(--cell)));
-  }
-}
-
+/* --column and --level place art and labels on the scene, in cells. */
+.hero-art,
 .equation {
   position: absolute;
   left: calc(50% + var(--shift) + (var(--column) - 162.5) * var(--cell));
-  bottom: calc(var(--level) * var(--cell));
+  bottom: calc((var(--level) + var(--sea-floor)) * var(--cell));
+}
+
+.hero-art {
+  pointer-events: none;
+}
+
+.hero-haze,
+.hero-clouds,
+.hero-scene {
+  --column: 0;
+  --level: 0;
+  width: calc(325 * var(--cell));
+  height: calc(70 * var(--cell));
+  background: 0 0 / 100% 100% no-repeat;
+}
+
+.hero-haze {
+  background-image: url('/art/haze.svg');
+}
+
+.hero-clouds {
+  background-image: url('/art/clouds.svg');
+  animation: cloud-drift 12s ease-in-out infinite alternate;
+}
+
+.hero-scene {
+  background-image: url('/art/scene.svg');
+}
+
+@keyframes cloud-drift {
+  to {
+    transform: translateX(calc(-10 * var(--cell)));
+  }
+}
+
+.hero-sun {
+  width: calc(31 * var(--cell));
+  height: calc(31 * var(--cell));
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: url('/art/sun.svg') 0 0 / 100% 100% no-repeat;
+}
+
+.boat-lane {
+  position: absolute;
+  bottom: calc((15 + var(--sea-floor)) * var(--cell));
+  left: 0;
+  width: 100%;
+  height: calc(10 * var(--cell));
+  pointer-events: none;
+  animation: sail 45s linear -16s infinite;
+}
+
+.boat-lane--second {
+  animation-delay: -38.5s;
+}
+
+.boat {
+  position: absolute;
+  right: 100%;
+  width: calc(13 * var(--cell));
+  height: 100%;
+  background: url('/art/boat.svg') 0 0 / 100% 100% no-repeat;
+  animation: bob 1.5s ease-in-out infinite alternate;
+}
+
+.boat-lane--second .boat {
+  animation-delay: -0.8s;
+}
+
+/* From just past the right edge to just past the left edge. */
+@keyframes sail {
+  from {
+    transform: translateX(calc(100% + 13 * var(--cell)));
+  }
+
+  to {
+    transform: none;
+  }
+}
+
+@keyframes bob {
+  to {
+    transform: translateY(calc(-1 * var(--cell)));
+  }
+}
+
+.hero-wave {
+  width: calc(630 * var(--cell));
+  height: calc(25 * var(--cell));
+  /* The tallest crest reaches one row above the drawing. */
+  overflow: visible;
+  transform: translateX(calc(var(--wave-phase) * -30 * var(--cell)));
+}
+
+.wave-crest {
+  fill: var(--sea-light);
+}
+
+.wave-water {
+  fill: var(--sea-deep);
+}
+
+.wave-band {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: calc((14 + var(--sea-floor)) * var(--cell));
+}
+
+.wave-band:focus-visible {
+  outline: 3px solid var(--sun);
+  outline-offset: -3px;
+}
+
+.equation {
+  pointer-events: none;
+  animation: label-in 0.6s ease-out backwards;
+}
+
+.equation--hill {
+  animation-delay: 0.15s;
+}
+
+.equation--mountain {
+  animation-delay: 0.3s;
+}
+
+.equation--wave {
+  bottom: 0;
+  animation-delay: 0.45s;
+}
+
+@keyframes label-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.equation-chip {
+  position: absolute;
+  height: 24px;
+  padding: 0 var(--space-2);
   font-family: var(--font-math);
   font-style: italic;
   font-synthesis: style;
   font-size: 17px;
+  line-height: 24px;
   white-space: nowrap;
-  pointer-events: none;
+  background: var(--surface);
+  box-shadow:
+    0 -2px 0 var(--ink),
+    2px 0 0 var(--ink),
+    0 2px 0 var(--ink),
+    -2px 0 0 var(--ink);
 }
 
-.equation--wave {
-  color: var(--surface);
+/* Each chip sits where its arrow's tail ends. */
+.equation--sun .equation-chip {
+  right: 32px;
+  bottom: 56px;
+}
+
+.equation--hill .equation-chip {
+  bottom: 70px;
+  left: 6px;
+}
+
+.equation--mountain .equation-chip {
+  bottom: 76px;
+  left: -10px;
+}
+
+.equation--wave .equation-chip {
+  bottom: 4px;
+  left: 56px;
+}
+
+.arrow-compact,
+.arrow-phone {
+  display: none;
+}
+
+.drag-hint {
+  margin-left: var(--space-2);
+  font-family: var(--font-ui);
+  font-style: normal;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+/* The arrows sway about their tips, which therefore stay on target. */
+.equation-arrow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  fill: var(--ink);
+  transform-origin: 0 0;
+  animation: sway 2.4s ease-in-out infinite alternate;
+}
+
+.equation--hill .equation-arrow {
+  animation-delay: -0.9s;
+}
+
+.equation--mountain .equation-arrow {
+  animation-delay: -1.7s;
+}
+
+@keyframes sway {
+  from {
+    rotate: -2.5deg;
+  }
+
+  to {
+    rotate: 2.5deg;
+  }
+}
+
+/* Reaches from the bottom of the hero up to the surface of the drifting wave. */
+.equation--wave .equation-arrow {
+  --tip: calc((8 + var(--sea-floor) + var(--wave-height) * sin(var(--wave-phase) * 360deg + 120deg)) * var(--cell));
+  /* From the middle of the chip to the tip. */
+  --rise: calc(var(--tip) - 16px);
+  top: auto;
+  bottom: 0;
+  width: 0;
+  height: var(--tip);
+  animation-delay: -0.5s;
+}
+
+.arrow-shaft {
+  position: absolute;
+  inset: 0;
+  /* The head covers the last stretch. */
+  clip-path: inset(6px -100px 0);
+}
+
+.arrow-shaft span {
+  position: absolute;
+  bottom: calc(14px + var(--from) * var(--rise));
+  height: calc((var(--to) - var(--from)) * var(--rise) + 4px);
+  background: var(--surface);
+}
+
+/* Snaps the shaft to the pixel grid where the browser can. */
+@supports (bottom: round(3px, 2px)) {
+  .arrow-shaft span {
+    bottom: calc(14px + round(var(--from) * var(--rise), 2px));
+    height: calc(round(var(--to) * var(--rise), 2px) - round(var(--from) * var(--rise), 2px) + 4px);
+  }
+}
+
+.arrow-tip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  fill: var(--surface);
+}
+
+.hero [data-drag] {
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+
+.hero [data-drag]:active {
+  cursor: grabbing;
+}
+
+.hero .wave-band {
+  touch-action: pan-y;
 }
 
 .tool-strip {
@@ -123,6 +399,14 @@
   margin: 0;
 }
 
+.tool img {
+  transition: transform 150ms;
+}
+
+.tool:hover img {
+  transform: translateY(-4px);
+}
+
 @keyframes tool-marquee {
   to {
     transform: translateX(calc(-100% / 3));
@@ -139,21 +423,53 @@
 @media (max-width: 1023px) {
   .hero {
     --cell: 6px;
-    min-height: 680px;
+    --sea-floor: 10;
+    min-height: 740px;
   }
 }
 
-@media (max-width: 767px) {
-  .equation--wave {
+/* Less room between the sun, the hill and the text. */
+@media (max-width: 799px) {
+  .arrow-roomy {
     display: none;
+  }
+
+  .arrow-compact {
+    display: inline;
+  }
+
+  /* Small enough for the longest equation to fit beside the sun wherever it is dragged. */
+  .equation--sun .equation-chip {
+    right: 24px;
+    bottom: 38px;
+    padding: 0 var(--space-1);
+    font-size: 15px;
+  }
+
+  .equation--hill .equation-chip {
+    bottom: 40px;
+  }
+}
+
+@media (min-width: 700px) and (max-width: 799px) {
+  .equation--sun .equation-chip {
+    right: 30px;
   }
 }
 
 @media (max-width: 699px) {
+  .equation--sun .arrow-compact {
+    display: none;
+  }
+
+  .equation--sun .arrow-phone {
+    display: inline;
+  }
+
   .hero {
     --cell: 4px;
     --shift: -100px;
-    min-height: 640px;
+    min-height: 680px;
   }
 
   .hero-text {
@@ -168,9 +484,27 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hero-wave,
+  .hero,
+  .hero-clouds,
+  .boat-lane,
+  .boat,
+  .equation,
+  .equation-arrow,
   .tool-track {
     animation: none;
+  }
+
+  /* Parked where both boats can be seen. */
+  .boat-lane {
+    transform: translateX(85%);
+  }
+
+  .boat-lane--second {
+    transform: translateX(35%);
+  }
+
+  .tool:hover img {
+    transform: none;
   }
 
   .tool-track {
