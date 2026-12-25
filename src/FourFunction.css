@@ -1,0 +1,101 @@
+.calculator-page {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4) var(--space-3);
+}
+
+.calculator {
+  width: 100%;
+  max-width: 360px;
+  background: var(--surface);
+  border: 2px solid var(--ink);
+}
+
+.calculator h1 {
+  margin: 0;
+  padding: var(--space-3);
+  font-size: var(--text-xl);
+  font-weight: 400;
+  line-height: 1.2;
+  border-bottom: 2px solid var(--ink);
+}
+
+.calculator-display {
+  padding: var(--space-2) var(--space-3);
+  font-family: var(--font-math);
+  text-align: right;
+  overflow-wrap: anywhere;
+  background: var(--paper);
+  border-bottom: 2px solid var(--ink);
+}
+
+.calculator-display p {
+  margin: 0;
+}
+
+.calculator-expression {
+  min-height: 1.5em;
+  color: var(--ink-soft);
+}
+
+.calculator-value {
+  font-size: 36px;
+  line-height: 50px;
+}
+
+.calculator-value--long {
+  font-size: 28px;
+}
+
+.calculator-display .calculator-value.field-error {
+  font-size: var(--text-lg);
+}
+
+.calculator-keys {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+  padding: var(--space-3);
+}
+
+.calculator-keys button {
+  min-height: 56px;
+  font-family: var(--font-math);
+  font-size: var(--text-lg);
+  color: var(--ink);
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.calculator-keys .calculator-edit,
+.calculator-keys .calculator-operator {
+  background: var(--sea-foam);
+}
+
+.calculator-keys .calculator-equals {
+  background: var(--sun);
+}
+
+/* Only with a mouse, because a touch screen leaves the last tapped key looking hovered. */
+@media (hover: hover) {
+  .calculator-keys button:hover {
+    background: var(--sea-foam);
+  }
+
+  .calculator-keys .calculator-edit:hover,
+  .calculator-keys .calculator-operator:hover {
+    background: var(--sea-light);
+  }
+
+  .calculator-keys .calculator-equals:hover {
+    background: var(--sun-deep);
+  }
+}
+
+.calculator-keys button:active {
+  transform: translateY(2px);
+}

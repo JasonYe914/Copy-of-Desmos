@@ -1,0 +1,113 @@
+.geometry-sidebar h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-md);
+}
+
+.tool-grid,
+.action-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-1);
+}
+
+.tool-grid button,
+.action-grid button,
+.shape-list button,
+.finish-shape {
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--ink);
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  cursor: pointer;
+}
+
+.tool-grid button[aria-pressed="true"],
+.shape-list button[aria-pressed="true"] {
+  color: var(--surface);
+  background: var(--ink);
+}
+
+.action-grid button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.geometry-sidebar .equations-hint {
+  margin: var(--space-2) 0;
+}
+
+.snap-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+}
+
+.snap-toggle input {
+  width: 20px;
+  height: 20px;
+}
+
+.shape-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shape-list button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.color-row {
+  display: flex;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.color-row button {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 2px solid var(--surface);
+  cursor: pointer;
+}
+
+.color-row button[aria-pressed="true"] {
+  outline: 3px solid var(--ink);
+}
+
+.measurements {
+  margin: 0;
+}
+
+.measurements div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.measurements dd {
+  margin: 0;
+  font-family: var(--font-math);
+  font-size: var(--text-md);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.finish-shape {
+  position: absolute;
+  bottom: var(--space-3);
+  left: var(--space-3);
+}
