@@ -361,6 +361,138 @@
   touch-action: pan-y;
 }
 
+.view-switch {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+  z-index: 2;
+  display: flex;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--surface);
+  box-shadow:
+    0 -2px 0 var(--ink),
+    2px 0 0 var(--ink),
+    0 2px 0 var(--ink),
+    -2px 0 0 var(--ink);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.view-switch label {
+  position: relative;
+  cursor: pointer;
+}
+
+.view-switch input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.view-switch span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+  height: 32px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.view-switch input:checked + span {
+  color: var(--surface);
+  background: var(--ink);
+}
+
+.view-switch input:focus-visible + span {
+  outline: 3px solid var(--sea-deep);
+  outline-offset: 4px;
+}
+
+.view-message {
+  width: fit-content;
+  max-width: 34ch;
+  margin: var(--space-3) 0 0;
+  padding: 0 var(--space-2);
+  font-size: var(--text-sm);
+  background: var(--surface);
+}
+
+.view-message:empty {
+  margin: 0;
+  padding: 0;
+}
+
+.hero--3d {
+  animation: none;
+}
+
+.hero-3d {
+  position: absolute;
+  inset: 0;
+}
+
+.hero:not(.hero--3d) .hero-3d {
+  visibility: hidden;
+}
+
+/* Vertical swipes scroll the page and sideways ones orbit. */
+.hero-3d-canvas,
+.hero-3d-canvas * {
+  touch-action: pan-y pinch-zoom !important;
+}
+
+.hero-3d-canvas {
+  cursor: grab;
+}
+
+.hero-3d .hero-sun {
+  position: absolute;
+  top: 0;
+  left: 0;
+  background: none;
+}
+
+.hero-3d .equation {
+  top: 0;
+  bottom: auto;
+  left: 0;
+}
+
+.hero-3d .equation--wave {
+  top: auto;
+  bottom: 0;
+}
+
+.hero-3d .equation--wave .equation-arrow {
+  --tip: var(--wave-tip, 100px);
+}
+
+.hero-3d .equation.is-hidden {
+  opacity: 0;
+}
+
+.hero-3d .equation.is-hidden .equation-chip {
+  pointer-events: none;
+}
+
+/* Raised without making the chip any taller. */
+.equation sup {
+  font-size: 0.7em;
+  line-height: 0;
+}
+
 .tool-strip {
   flex: 1;
   display: flex;
@@ -375,7 +507,7 @@
 .tool-track {
   display: flex;
   width: max-content;
-  animation: tool-marquee 40s linear infinite;
+  animation: tool-marquee 48s linear infinite;
 }
 
 .tool-strip:hover .tool-track {
@@ -397,6 +529,16 @@
   gap: var(--space-2);
   width: 120px;
   margin: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.tool:focus-visible {
+  outline-color: var(--sun);
+}
+
+.tool-track:has(:focus-visible) {
+  animation: none;
 }
 
 .tool img {
@@ -475,6 +617,27 @@
   .hero-text {
     padding-top: var(--space-5);
   }
+
+  .view-message {
+    margin-top: var(--space-2);
+  }
+
+  .view-switch {
+    top: var(--space-2);
+    right: var(--space-2);
+  }
+
+  .view-switch span {
+    height: 28px;
+  }
+
+  .hero-3d .equation-chip {
+    font-size: 15px;
+  }
+
+  .hero-3d .equation--wave .drag-hint {
+    display: none;
+  }
 }
 
 @media (max-width: 363px) {
@@ -511,15 +674,33 @@
     width: auto;
   }
 
+  /* A grid rather than wrapping, so that the six tools never leave one on its own. */
   .tool-group {
-    --tool-gap: var(--space-4);
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 120px));
     justify-content: center;
+    gap: var(--space-4) var(--space-3);
     width: 100%;
     padding: 0 var(--space-3);
   }
 
+  .tool {
+    width: auto;
+  }
+
   .tool-group[aria-hidden="true"] {
     display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) and (min-width: 900px) {
+  .tool-group {
+    grid-template-columns: repeat(6, 120px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) and (max-width: 363px) {
+  .tool-group {
+    grid-template-columns: repeat(2, 120px);
   }
 }

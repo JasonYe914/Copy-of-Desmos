@@ -28,6 +28,7 @@
 
 .nav-texts {
   display: flex;
+  align-items: center;
   gap: var(--space-4);
   margin-left: auto;
   color: var(--ink-soft);
@@ -35,6 +36,61 @@
 
 .nav-texts p {
   margin: 0;
+}
+
+.tools {
+  position: relative;
+}
+
+.tools-menu-button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+/* A downward triangle built from three 2px pixel rows. */
+.tools-caret {
+  width: 10px;
+  height: 6px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 0, 100% 2px, 80% 2px, 80% 4px, 60% 4px, 60% 100%, 40% 100%, 40% 4px, 20% 4px, 20% 2px, 0 2px);
+}
+
+.tools-menu {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  left: 0;
+  min-width: 200px;
+  margin: 0;
+  padding: var(--space-1) 0;
+  list-style: none;
+  background: var(--surface);
+  border: 2px solid var(--ink);
+}
+
+.tools-menu a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  color: var(--ink);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.tools-menu a:hover {
+  background: var(--sea-foam);
+}
+
+.tools-menu a:focus-visible {
+  outline-offset: -3px;
 }
 
 @media (max-width: 719px) {
@@ -46,7 +102,12 @@
     font-size: var(--text-lg);
   }
 
-  .nav-texts {
+  .nav-texts p {
     display: none;
+  }
+
+  .tools-menu {
+    right: 0;
+    left: auto;
   }
 }
