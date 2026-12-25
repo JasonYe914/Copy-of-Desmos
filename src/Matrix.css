@@ -1,0 +1,131 @@
+.graph-panel > .notice {
+  margin: var(--space-4);
+}
+
+.matrix-sidebar p {
+  margin: var(--space-2) 0 0;
+}
+
+.matrix-sidebar .notice {
+  padding: var(--space-2) var(--space-3);
+}
+
+.play-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.play-row input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+}
+
+.play-row output {
+  min-width: 4.5em;
+  font-variant-numeric: tabular-nums;
+}
+
+.matrix-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  font-weight: 600;
+  list-style: none;
+}
+
+.matrix-editor {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.matrix-editor legend {
+  float: left;
+  width: 100%;
+  margin-bottom: var(--space-2);
+  padding: 0;
+  font-weight: 600;
+}
+
+.matrix-operation .matrix-editor {
+  margin-top: var(--space-2);
+  padding: 0;
+  border: 0;
+}
+
+.matrix-operation .field + .field {
+  margin-top: var(--space-2);
+}
+
+.size-steppers {
+  display: flex;
+  flex-wrap: wrap;
+  clear: left;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.size-stepper {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.size-stepper output {
+  min-width: 1.5em;
+  text-align: center;
+}
+
+.matrix-grid {
+  display: grid;
+  clear: left;
+  grid-template-columns: repeat(var(--columns), minmax(0, 72px));
+  gap: var(--space-1);
+}
+
+.matrix-grid input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 2px;
+  font-family: var(--font-math);
+  font-size: var(--text-md);
+  text-align: center;
+  color: var(--ink);
+  background: var(--surface);
+  border: 2px solid var(--ink);
+}
+
+.matrix-grid input[aria-invalid="true"] {
+  background: #FBE9E4;
+  border-color: #A8320F;
+}
+
+.matrix-scroll {
+  overflow-x: auto;
+  margin-top: var(--space-2);
+}
+
+/* The side borders stand in for the brackets around a matrix. */
+.matrix-output {
+  border-collapse: collapse;
+  font-family: var(--font-math);
+  font-size: var(--text-md);
+  border-right: 2px solid var(--ink);
+  border-left: 2px solid var(--ink);
+}
+
+.matrix-output td {
+  padding: var(--space-1) var(--space-2);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.eigen-value {
+  overflow-wrap: anywhere;
+}
