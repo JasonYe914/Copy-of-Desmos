@@ -32,14 +32,16 @@ const ALIASES = new Map([
   ]),
 ])
 const OPERATORS = new Set(['+', '-', '*', '/', '^', '!', '%'])
-const SYMBOLS = new Set(['+', '-', '*', '/', '^', '!', '%', '(', ')', '|', ','])
-const CHARACTERS = { '²': '^2', '³': '^3', '√': ' sqrt', 'π': ' pi ', '×': '*', '÷': '/', '·': '*', '−': '-' }
+const SYMBOLS = new Set(['+', '-', '*', '/', '^', '!', '%', '(', ')', '|', ',', '√'])
+// What may follow "√x" without leaving it unclear how far the root reaches
+const AFTER_ROOT = new Set([undefined, '+', '-', '*', '/', ')', '|', ','])
+const CHARACTERS = { '²': '^2', '³': '^3', 'π': ' pi ', '×': '*', '÷': '/', '·': '*', '−': '-' }
 const TOKEN = /((?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)|([A-Za-z_][A-Za-z0-9_]*)|(\S)/g
 
 class InputError extends Error {}
 
 function normalise(text) {
-  return text.replace(/[²³√π×÷·−]/g, character => CHARACTERS[character])
+  return text.replace(/[²³π×÷·−]/g, character => CHARACTERS[character])
 }
 
 function isKnown(name) {
@@ -67,6 +69,27 @@ function tokenise(text) {
     if (!SYMBOLS.has(symbol)) throw new InputError(`"${symbol}" can't be used here.`)
     return [{ type: 'symbol', text: symbol }]
   })
+}
+
+// Turns "√(", "√x" and "√2" into calls of sqrt.
+function expandRoots(tokens) {
+  const root = { type: 'function', text: 'sqrt' }
+  const expanded = []
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]
+    const operand = tokens[i + 1]
+    if (token.text !== '√') {
+      expanded.push(token)
+    } else if (operand?.text === '(') {
+      expanded.push(root)
+    } else if ((operand?.type === 'number' || operand?.type === 'value') && AFTER_ROOT.has(tokens[i + 2]?.text)) {
+      expanded.push(root, { type: 'symbol', text: '(' }, operand, { type: 'symbol', text: ')' })
+      i++
+    } else {
+      throw new InputError('Put brackets after √, like √(x+1).')
+    }
+  }
+  return expanded
 }
 
 // Rewrites the tokens into text that mathjs reads the way a person would.
@@ -158,7 +181,7 @@ function renameLogs(node) {
 }
 
 function readExpression(text) {
-  const source = toSource(tokenise(text))
+  const source = toSource(expandRoots(tokenise(text)))
   let node
   try {
     node = math.parse(source)
@@ -330,7 +353,26 @@ function wholeNumber(node) {
   return node.isConstantNode && Number.isInteger(node.value) && Math.abs(node.value) < 1000 ? node.value : null
 }
 
+function withoutParentheses(node) {
+  return node.isParenthesisNode ? withoutParentheses(node.content) : node
+}
+
+// a/b/c is shown as a/(b·c), which has the same value and is easier to read.
+function formatDivision(node) {
+  let numerator = node
+  const denominators = []
+  while (numerator.isOperatorNode && numerator.fn === 'divide') {
+    denominators.unshift(numerator.args[1])
+    numerator = withoutParentheses(numerator.args[0])
+  }
+  const denominator = denominators.reduce((product, factor) =>
+    new math.OperatorNode('*', 'multiply', [product, factor]))
+  const top = bracketed(formatPart(numerator), PRODUCT)
+  return { text: `${top}/${bracketed(formatPart(denominator), POWER)}`, level: PRODUCT }
+}
+
 function formatOperator(node) {
+  if (node.fn === 'divide') return formatDivision(node)
   const [left, right] = node.args.map(formatPart)
 
   if (node.fn === 'unaryMinus') return { text: `−${bracketed(left, PRODUCT)}`, level: PRODUCT }
@@ -355,10 +397,6 @@ function formatOperator(node) {
     const second = right.text.startsWith('−') ? `(${right.text})` : bracketed(right, PRODUCT)
     const canTouch = /^−?[\d.]+$/.test(first) && /^[a-zπ(√|]/.test(second)
     return { text: `${first}${canTouch ? '' : '·'}${second}`, level: PRODUCT }
-  }
-
-  if (node.fn === 'divide') {
-    return { text: `${bracketed(left, PRODUCT)}/${bracketed(right, POWER)}`, level: PRODUCT }
   }
 
   const base = bracketed(left, ATOM)

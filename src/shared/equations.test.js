@@ -34,6 +34,23 @@ describe('parseEquation in 2D', () => {
     expect(valueAt('floor(x)', 0.9999999999999999)).toBe(0)
   })
 
+  it('reads a root sign before a single number or variable', () => {
+    expect(valueAt('√x', 9)).toBe(3)
+    expect(valueAt('2√x', 9)).toBe(6)
+    expect(valueAt('√2', 0)).toBeCloseTo(Math.SQRT2)
+    expect(valueAt('√(x+1)', 8)).toBe(3)
+    expect(valueAt('√x + 1', 9)).toBe(4)
+    expect(valueAt('x√x/2', 4)).toBe(4)
+    expect(valueAt('|√x - 5|', 9)).toBe(2)
+    expect(valueAt('√π', 0)).toBeCloseTo(Math.sqrt(Math.PI))
+    expect(parseNumber('√4')).toEqual({ value: 2 })
+  })
+
+  it.each(['√', '√2x', '√xy', '√x^2', '√x²', '√x!', '√x(x+1)', '√-x', '√sin(x)', '√√x'])(
+    'asks for brackets in %s', text => {
+      expect(parseEquation(text)).toEqual({ kind: 'error', message: 'Put brackets after √, like √(x+1).' })
+    })
+
   it('takes ln as natural and log as base 10', () => {
     expect(valueAt('ln(x)', Math.E)).toBeCloseTo(1)
     expect(valueAt('log(x)', 1000)).toBeCloseTo(3)
@@ -108,6 +125,23 @@ describe('formatting', () => {
     expect(format('(x + 1) ^ -2 * e ^ (2 * x)')).toBe('(x + 1)⁻²·e^(2x)')
     expect(formatFormula(parseEquation('ln(x) + log(x) + |x|').node)).toBe('ln(x) + log(x) + |x|')
   })
+
+  it('writes repeated division as one fraction', () => {
+    const format = text => formatFormula(math.parse(text))
+    expect(format('1 / 2 / sqrt(x)')).toBe('1/(2√(x))')
+    expect(format('-1 / 2 / sqrt(x) ^ 3')).toBe('−1/(2√(x)³)')
+    expect(format('(a / b) / (c / d)')).toBe('a/(b·c/d)')
+    expect(format('a / (b / c)')).toBe('a/(b/c)')
+  })
+
+  it.each(['sqrt(x)', '1/sqrt(x)', 'atan(x/2)', 'sin(x)/x', 'sqrt(x)/(x+1)', 'ln(x)/x/2'])(
+    'shows a derivative of %s that reads back with the same value', text => {
+      const derivative = math.derivative(parseEquation(text).node, 'x')
+      const shown = parseEquation(formatFormula(derivative))
+      for (const x of [0.3, 1, 2.5, 7]) {
+        expect(shown.evaluate(x)).toBeCloseTo(derivative.evaluate({ x }), 10)
+      }
+    })
 
   it('writes numbers without float noise', () => {
     expect(formatNumber(0.1 + 0.2)).toBe('0.3')
