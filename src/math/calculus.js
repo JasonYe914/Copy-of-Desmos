@@ -43,36 +43,80 @@ function withNamedLogBases(node) {
   ])
 }
 
+// Whether x is at a pole that rounding stepped just beside, as with tan(pi/2): the value is huge,
+// and moving by the smallest amounts changes it completely.
+export function isPole(f, x) {
+  const value = f(x)
+  if (!(Math.abs(value) > 1e10)) return false
+  if (!Number.isFinite(value)) return true
+  const step = 8 * Number.EPSILON * Math.abs(x)
+  if (step === 0) return false
+  return [x - step, x + step].some(near => !(Math.abs(f(near) - value) <= 0.1 * Math.abs(value)))
+}
+
+// The size of f around x, for telling rounding noise in f(x) from a value that is really tiny.
+export function sizeNearby(f, x) {
+  const step = 1e-3 * Math.max(1, Math.abs(x))
+  const value = f(x)
+  const nearby = [f(x - step), f(x + step)].filter(Number.isFinite)
+  // A constant, such as 0.1 + 0.2 - 0.3, is judged against ordinary numbers.
+  if (nearby.every(near => near === value)) return 1
+  return Math.max(...nearby.map(Math.abs))
+}
+
+// mathjs has a derivative rule for log with a base, but none for log2.
+function withoutLog2(node) {
+  const mapped = node.map(withoutLog2)
+  if (!mapped.isFunctionNode || mapped.fn.name !== 'log2') return mapped
+  return new math.FunctionNode('log', [mapped.args[0], new math.ConstantNode(2)])
+}
+
+// Simplifying a long derivative takes many seconds, so only short ones are written out.
+const MAX_FORMULA_NODES = 150
+const MAX_DERIVATIVE_NODES = 20000
+
+function countNodes(node) {
+  let count = 0
+  node.traverse(() => count++)
+  return count
+}
+
 // equation is a parsed equation of kind 'y'. The slope is NaN where there is no tangent
 // and ±Infinity where the tangent is vertical.
 export function differentiate(equation) {
   const f = equation.evaluate
   let formula = null
+  let isTooLong = false
   let symbolic = () => NaN
   try {
-    const derivative = math.derivative(equation.node, 'x')
-    const code = derivative.compile()
-    formula = formatFormula(math.derivative(withNamedLogBases(equation.node), 'x'))
-    symbolic = x => {
-      try {
-        const slope = code.evaluate({ x })
-        return typeof slope === 'number' ? slope : NaN
-      } catch {
-        return NaN
+    const node = withoutLog2(equation.node)
+    const derivative = math.derivative(node, 'x', { simplify: false })
+    const size = countNodes(derivative)
+    isTooLong = size > MAX_FORMULA_NODES
+    if (size <= MAX_DERIVATIVE_NODES) {
+      const code = derivative.compile()
+      symbolic = x => {
+        try {
+          const slope = code.evaluate({ x })
+          return typeof slope === 'number' ? slope : NaN
+        } catch {
+          return NaN
+        }
       }
     }
+    if (!isTooLong) formula = formatFormula(math.derivative(withNamedLogBases(node), 'x'))
   } catch {
     // mathjs has no rule for functions such as floor and mod, so slopes are worked out numerically.
   }
 
   function evaluate(x) {
-    if (!Number.isFinite(f(x))) return NaN
+    if (!Number.isFinite(f(x)) || isPole(f, x)) return NaN
     const slope = symbolic(x)
     // A formula can give 0/0 at a point that does have a slope, such as x|x| at 0.
     return Number.isNaN(slope) ? numericSlope(f, x) : slope
   }
 
-  return { formula, evaluate }
+  return { formula, isTooLong, evaluate }
 }
 
 // Gauss-Kronrod 7/15 nodes and weights
@@ -289,6 +333,11 @@ function findSingularPoints(f, xs, ys) {
     const y = ys[i]
     if (!Number.isFinite(y)) {
       if (Number.isNaN(y) && Number.isNaN(ys[i + 1])) throw new IntegralProblem('undefined', xs[i])
+      // Beside a pole f is only huge very close by. Where it is huge well to both sides too, f has
+      // simply overflowed, as e^800 does.
+      const reach = 0.01 * Math.max(1, Math.abs(xs[i]))
+      const overflows = [y, f(xs[i] - reach), f(xs[i] + reach)].every(value => Math.abs(value) > 1e300)
+      if (overflows) throw new IntegralProblem('overflow', xs[i])
       points.push(xs[i])
       continue
     }
@@ -364,7 +413,7 @@ function finish(f, value, singular, a, b) {
   return { status: 'ok', value, asymptotes }
 }
 
-// Returns { status: 'ok' | 'diverges' | 'undefined' | 'unreliable', value, at, asymptotes }.
+// Returns { status: 'ok' | 'diverges' | 'undefined' | 'overflow' | 'unreliable', value, at, asymptotes }.
 // value is only given when the status is 'ok', and at says where the trouble is otherwise.
 export function integrate(f, a, b) {
   if (a === b) return { status: 'ok', value: 0, asymptotes: [] }

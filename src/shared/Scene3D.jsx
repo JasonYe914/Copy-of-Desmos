@@ -21,7 +21,10 @@ const ORBIT_KEYS = {
 }
 
 function hasWebGL() {
-  return Boolean(document.createElement('canvas').getContext('webgl2'))
+  const context = document.createElement('canvas').getContext('webgl2')
+  // Browsers allow only a few live contexts, so the one made for this check is released.
+  context?.getExtension('WEBGL_lose_context')?.loseContext()
+  return Boolean(context)
 }
 
 // A panel taller than it is wide gets a wider angle, so the sides of the box stay in view.
@@ -96,6 +99,7 @@ function Lines({ points, color }) {
 // Everything here is in world units, with z up.
 function Axes({ range, axisLabels }) {
   const unit = BOX / range
+  const isSmall = useThree(state => Math.min(state.size.width, state.size.height) < 500)
 
   const { grid, axes } = useMemo(() => {
     const step = niceStep(range / 5)
@@ -119,8 +123,10 @@ function Axes({ range, axisLabels }) {
   const tickStep = niceStep(range / 3)
   const tickCount = Math.floor(range / tickStep + 1e-9)
   const ticks = []
+  // On a small screen the labels nearest the origin run into each other, so they are left out.
+  const firstTick = isSmall && tickCount > 1 ? 2 : 1
   for (let i = -tickCount; i <= tickCount; i++) {
-    if (i !== 0) ticks.push(i * tickStep)
+    if (Math.abs(i) >= firstTick) ticks.push(i * tickStep)
   }
 
   return (
@@ -158,22 +164,33 @@ export default function Scene3D({ range = 5, axisLabels = ['x', 'y', 'z'], label
     controls.update()
   }
 
-  function resetView() {
+  // Jumps to the end of any movement still easing out.
+  function finishEasing() {
     const controls = controlsRef.current
     const damping = controls.enableDamping
-    // Finishes any movement still easing out, which would otherwise carry on after the reset.
     controls.enableDamping = false
     controls.update()
-    controls.reset()
     controls.enableDamping = damping
+  }
+
+  function resetView() {
+    // Movement still easing out would otherwise carry on after the reset.
+    finishEasing()
+    controlsRef.current.reset()
+  }
+
+  function orbitBy({ azimuth, polar }) {
+    const controls = controlsRef.current
+    // Each step starts where the last one was heading, so quick presses don't lose distance.
+    finishEasing()
+    if (azimuth) controls.setAzimuthalAngle(controls.getAzimuthalAngle() + azimuth * ORBIT_STEP)
+    else controls.setPolarAngle(Math.min(Math.max(controls.getPolarAngle() + polar * ORBIT_STEP, 0.01), Math.PI - 0.01))
   }
 
   function handleKeyDown(event) {
     if (event.ctrlKey || event.metaKey || event.altKey) return
-    const controls = controlsRef.current
     const orbit = ORBIT_KEYS[event.key]
-    if (orbit?.azimuth) controls.setAzimuthalAngle(controls.getAzimuthalAngle() + orbit.azimuth * ORBIT_STEP)
-    else if (orbit) controls.setPolarAngle(Math.min(Math.max(controls.getPolarAngle() + orbit.polar * ORBIT_STEP, 0.01), Math.PI - 0.01))
+    if (orbit) orbitBy(orbit)
     else if (event.key === '+' || event.key === '=') zoomBy(ZOOM_STEP)
     else if (event.key === '-' || event.key === '_') zoomBy(1 / ZOOM_STEP)
     else if (event.key === '0') resetView()

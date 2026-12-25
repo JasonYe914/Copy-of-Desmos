@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { BufferAttribute, BufferGeometry, Color, DoubleSide } from 'three'
 import EquationList from './shared/EquationList.jsx'
 import Scene3D from './shared/Scene3D.jsx'
@@ -33,7 +33,7 @@ function heightColors(positions, color, range) {
   return colors
 }
 
-function Surface({ parsed, color, range }) {
+function Surface({ id, parsed, color, range, onBuilt }) {
   const geometry = useMemo(() => {
     const build = parsed.kind === 'z' ? buildSurface : buildImplicitSurface
     const { positions, normals } = build(parsed.evaluate, range)
@@ -46,6 +46,8 @@ function Surface({ parsed, color, range }) {
 
   useEffect(() => () => geometry.dispose(), [geometry])
 
+  useEffect(() => onBuilt(id, geometry.attributes.position.count === 0), [id, geometry, onBuilt])
+
   return (
     <mesh geometry={geometry}>
       <meshLambertMaterial vertexColors side={DoubleSide} />
@@ -56,6 +58,8 @@ function Surface({ parsed, color, range }) {
 export default function Graph3d() {
   const [equations, setEquations] = useState(() => [createEquation('z = sin(x) * cos(y)', [])])
   const [range, setRange] = useState(5)
+  // The ids of equations whose surface has no part inside the box
+  const [emptyIds, setEmptyIds] = useState(() => new Set())
   // Building a surface takes a moment, so typing is drawn first.
   const shownEquations = useDeferredValue(equations)
   const shownRange = useDeferredValue(range)
@@ -66,6 +70,22 @@ export default function Graph3d() {
       .map(equation => [equation.id, parse(equation).message])
   )
 
+  const notes = Object.fromEntries(
+    equations
+      .filter(equation => emptyIds.has(equation.id) && parse(equation).evaluate)
+      .map(equation => [equation.id, 'Nothing to draw here.'])
+  )
+
+  const handleBuilt = useCallback((id, isEmpty) => {
+    setEmptyIds(ids => {
+      if (ids.has(id) === isEmpty) return ids
+      const next = new Set(ids)
+      if (isEmpty) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }, [])
+
   return (
     <main className="container">
       <Scene3D
@@ -75,7 +95,16 @@ export default function Graph3d() {
         {shownEquations.map(equation => {
           const parsed = parse(equation)
           if (parsed.kind !== 'z' && parsed.kind !== 'implicit') return null
-          return <Surface key={equation.id} parsed={parsed} color={equation.color} range={shownRange} />
+          return (
+            <Surface
+              key={equation.id}
+              id={equation.id}
+              parsed={parsed}
+              color={equation.color}
+              range={shownRange}
+              onBuilt={handleBuilt}
+            />
+          )
         })}
       </Scene3D>
 
@@ -85,6 +114,7 @@ export default function Graph3d() {
           equations={equations}
           onChange={setEquations}
           messages={messages}
+          notes={notes}
           placeholder="z = f(x, y)"
           hint="Press Enter to add another equation."
         />

@@ -1,9 +1,10 @@
 import { useCallback, useDeferredValue, useMemo, useRef, useState } from 'react'
+import { Announcer } from './shared/EquationList.jsx'
 import GraphCanvas from './shared/GraphCanvas.jsx'
 import { sampleCurve } from './shared/curves.js'
 import { formatNumber, parseEquation, parseNumber } from './shared/equations.js'
 import { DEFAULT_VIEW, PLOT_COLORS, drawEquation, niceStep } from './shared/plot.js'
-import { differentiate, integrate, riemannSum } from './math/calculus.js'
+import { differentiate, integrate, isPole, riemannSum, sizeNearby } from './math/calculus.js'
 import './shared/tools.css'
 
 const [CURVE_COLOR, SLOPE_COLOR, TANGENT_COLOR] = PLOT_COLORS.curves
@@ -35,23 +36,35 @@ function stepped(value, direction, isLarge) {
   return String(Number((value + direction * (isLarge ? 1 : 0.1)).toPrecision(12)))
 }
 
-function tangentEquation(x, y, slope) {
-  if (!Number.isFinite(slope)) return `x = ${formatNumber(x)}`
+function tangentEquation(x, y, slope, slopeScale) {
+  if (!Number.isFinite(slope)) return `x = ${formatNumber(x, 6, 0)}`
   const intercept = y - slope * x
-  const slopeText = formatNumber(slope)
-  const interceptText = formatNumber(intercept)
+  const slopeText = formatNumber(slope, 6, slopeScale)
+  const interceptText = formatNumber(intercept, 6, Math.max(Math.abs(y), Math.abs(slope * x)))
   if (slopeText === '0') return `y = ${interceptText}`
   const term = slopeText === '1' ? 'x' : slopeText === '−1' ? '−x' : `${slopeText}x`
   if (interceptText === '0') return `y = ${term}`
   const sign = interceptText.startsWith('−') ? '−' : '+'
-  return `y = ${term} ${sign} ${interceptText.replace('−', '')}`
+  return `y = ${term} ${sign} ${interceptText.replace(/^−/, '')}`
 }
 
 function integralProblem({ status, at }) {
   const place = `x ≈ ${formatNumber(at, 4)}`
   if (status === 'diverges') return `This integral diverges: f(x) has an asymptote at ${place}.`
   if (status === 'undefined') return `This integral is undefined: f(x) has no value near ${place}.`
+  if (status === 'overflow') return `f(x) grows too large to calculate with near ${place}, so no value is shown.`
   return `This integral couldn't be calculated reliably near ${place}, so no value is shown.`
+}
+
+function formulaText({ formula, isTooLong }) {
+  if (formula) return `f′(x) = ${formula}`
+  if (isTooLong) return 'The formula for f′(x) is too long to show. Slopes are still worked out.'
+  return 'There is no formula for f′(x), so slopes are worked out numerically.'
+}
+
+// Like f, but with no value at a pole, even when rounding lands just beside it.
+function withoutPoles(f) {
+  return x => (isPole(f, x) ? NaN : f(x))
 }
 
 // A dashed line that runs to a pole is very slow to draw, so it is cut off just past the screen.
@@ -189,8 +202,16 @@ export default function Calculus() {
   const a = boundA.value
   const b = boundB.value
   const hasBounds = a !== undefined && b !== undefined
-  const y = equation && x !== undefined ? f(x) : NaN
-  const slope = derivative && x !== undefined ? derivative.evaluate(x) : NaN
+  // The values at x, each with the size used to tell rounding noise from a tiny result
+  const { y, yScale, slope, slopeScale } = useMemo(() => {
+    if (!derivative || x === undefined) return { y: NaN, yScale: 1, slope: NaN, slopeScale: 1 }
+    return {
+      y: isPole(f, x) ? NaN : f(x),
+      yScale: sizeNearby(f, x),
+      slope: derivative.evaluate(x),
+      slopeScale: sizeNearby(derivative.evaluate, x),
+    }
+  }, [f, derivative, x])
   const count = Number(countText)
   const isCountValid = Number.isInteger(count) && count >= 1 && count <= MAX_RECTANGLES
 
@@ -205,9 +226,16 @@ export default function Calculus() {
   )
   const riemann = useMemo(
     () => mode === 'integral' && showRiemann && isCountValid && f && a !== undefined && b !== undefined
-      ? riemannSum(f, a, b, count, rule)
+      ? riemannSum(withoutPoles(f), a, b, count, rule)
       : null,
     [mode, showRiemann, isCountValid, f, a, b, count, rule]
+  )
+  // The size of the areas being added up, beside which a tiny total is only rounding noise
+  const areaScale = useMemo(
+    () => result?.status === 'ok'
+      ? Math.abs(riemannSum(at => Math.abs(f(at)), deferredA, deferredB, 50, 'midpoint').sum ?? 1)
+      : 1,
+    [result, f, deferredA, deferredB]
   )
 
   const draw = useCallback((ctx, plane) => {
@@ -279,6 +307,12 @@ export default function Calculus() {
     ? 'Graph of f and its derivative. Drag the point along the curve, or use the left and right arrow keys to move it.'
     : 'Graph of the area under f. Drag the lines a and b to change the bounds.'
 
+  const errors = [
+    functionError,
+    mode === 'derivative' ? point.message : boundA.message,
+    mode === 'integral' && boundB.message,
+  ].filter(Boolean).join(' ')
+
   return (
     <main className="container">
       <GraphCanvas
@@ -295,6 +329,7 @@ export default function Calculus() {
 
       <aside className="equations-sidebar">
         <h2>Calculus</h2>
+        <Announcer message={errors} />
         <div className="panel-body">
           <section className="panel-section" style={STACK}>
             <div className="field">
@@ -323,13 +358,7 @@ export default function Calculus() {
           {mode === 'derivative' ? (
             <>
               <section className="panel-section" style={STACK}>
-                {derivative && (
-                  <p className="result">
-                    {derivative.formula
-                      ? `f′(x) = ${derivative.formula}`
-                      : 'There is no formula for f′(x), so slopes are worked out numerically.'}
-                  </p>
-                )}
+                {derivative && <p className="result">{formulaText(derivative)}</p>}
                 <p className="equations-hint">The solid curve is f and the dashed curve is f′.</p>
                 <NumberField id="point" label="x =" text={pointText} onChange={setPointText} error={point.message} />
               </section>
@@ -337,10 +366,10 @@ export default function Calculus() {
               {equation && x !== undefined && (
                 <section className="panel-section" style={STACK} aria-live="polite">
                   {!Number.isFinite(y) ? (
-                    <p className="notice">f(x) isn&apos;t defined at x = {formatNumber(x)}, so there is no tangent.</p>
+                    <p className="notice">f(x) isn&apos;t defined at x = {formatNumber(x, 6, 0)}, so there is no tangent.</p>
                   ) : (
                     <>
-                      <p className="result">f(x) = {formatNumber(y)}</p>
+                      <p className="result">f(x) = {formatNumber(y, 6, yScale)}</p>
                       {Number.isNaN(slope) ? (
                         <p className="notice">
                           There is no tangent here: the curve has a corner or jump, or stops.
@@ -349,10 +378,10 @@ export default function Calculus() {
                         <>
                           <p className="result">
                             {Number.isFinite(slope)
-                              ? `Slope = ${formatNumber(slope)}`
+                              ? `Slope = ${formatNumber(slope, 6, slopeScale)}`
                               : 'Vertical tangent: the slope is infinite.'}
                           </p>
-                          <p className="result">Tangent: {tangentEquation(x, y, slope)}</p>
+                          <p className="result">Tangent: {tangentEquation(x, y, slope, slopeScale)}</p>
                         </>
                       )}
                     </>
@@ -371,7 +400,7 @@ export default function Calculus() {
               <section className="panel-section" style={STACK} aria-live="polite">
                 {result && hasBounds && (result.status === 'ok' ? (
                   <>
-                    <p className="result">∫ f(x) dx ≈ {formatNumber(result.value)} (approximate)</p>
+                    <p className="result">∫ f(x) dx ≈ {formatNumber(result.value, 6, areaScale)} (approximate)</p>
                     {result.asymptotes.length > 0 && (
                       <p className="notice">
                         f(x) has an asymptote at x ≈ {result.asymptotes.map(at => formatNumber(at, 4)).join(', ')},
@@ -385,7 +414,10 @@ export default function Calculus() {
                 {riemann && (riemann.sum === null ? (
                   <p className="notice">No Riemann sum: f(x) has no finite value at one of the sample points.</p>
                 ) : (
-                  <p className="result">Riemann sum ≈ {formatNumber(riemann.sum)}</p>
+                  <p className="result">
+                    Riemann sum ≈ {formatNumber(riemann.sum, 6, riemann.rectangles.reduce(
+                      (total, { width, height }) => total + Math.abs(width * height), 0))}
+                  </p>
                 ))}
               </section>
 

@@ -40,6 +40,8 @@ const ARROWS = {
 
 function shapeName(shape) {
   const kind = shape.name === 'regular' ? 'Regular polygon' : shape.name ?? shape.type
+  // A shape still being drawn has no number yet.
+  if (shape.id === null) return `New ${kind.toLowerCase()}`
   return `${kind[0].toUpperCase()}${kind.slice(1)} ${shape.id}`
 }
 
@@ -419,13 +421,15 @@ export default function Geometry() {
   // Shortcuts work wherever focus is on the page, so this listens on the window.
   useEffect(() => {
     function handleShortcut(event) {
-      if (event.target.closest?.('input, select, textarea')) return
+      if (event.target.closest?.('input:not([type="checkbox"]), select, textarea')) return
       const key = event.key.toLowerCase()
       if ((event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y')) {
         if (key === 'y' || event.shiftKey) redo()
         else undo()
       } else if (event.ctrlKey || event.metaKey || event.altKey) {
         return
+      } else if (event.key === 'Backspace' && pending.length > 0) {
+        undo()
       } else if (event.key === 'Delete' || event.key === 'Backspace') {
         deleteSelected()
       } else if (event.key === 'Escape') {

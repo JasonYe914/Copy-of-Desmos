@@ -29,6 +29,12 @@
   font-size: var(--text-lg);
 }
 
+.page-error {
+  margin: auto;
+  padding: var(--space-5) var(--space-3);
+  text-align: center;
+}
+
 .fine-print {
   margin: 0;
   padding: var(--space-4) var(--space-3);

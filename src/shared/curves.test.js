@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { findCrossing, sampleCurve, traceImplicit } from './curves.js'
 import { parseEquation } from './equations.js'
-import { DEFAULT_VIEW, createEquation, createPlane, formatTick, niceStep, zoomView } from './plot.js'
+import { DEFAULT_VIEW, createEquation, createPlane, drawEquation, formatTick, niceStep, zoomView } from './plot.js'
 
 // The same sampling as a 500px wide graph at the default scale
 function sample(text, start = -5, end = 5) {
@@ -119,5 +119,22 @@ describe('plane', () => {
     const third = createEquation('', [second])
     expect([first.id, second.id, third.id]).toEqual([0, 1, 2])
     expect(third.color).toBe(first.color)
+  })
+})
+
+describe('nothing to draw', () => {
+  const ctx = new Proxy({}, { get: () => () => {} })
+  const plane = createPlane(DEFAULT_VIEW, { width: 600, height: 400 })
+  const isDrawn = text => drawEquation(ctx, plane, parseEquation(text), 'black')
+
+  it('is reported for equations with no curve in view', () => {
+    for (const text of ['(x-y)^2=0', '|x-y|=0', 'y^2=0', '(x^2+y^2-4)^2=0', 'y=100', 'sqrt(-1-x^2)']) {
+      expect(isDrawn(text), text).toBe(false)
+    }
+    for (const text of ['y=x', 'x=1', 'x^2+y^2=4']) expect(isDrawn(text), text).toBe(true)
+  })
+
+  it('includes points with no curve on either side', () => {
+    expect(sampleCurve(parseEquation('x^x').evaluate, -5, -0.1, 245, 0.06)).toEqual([])
   })
 })
