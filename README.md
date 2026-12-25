@@ -1,16 +1,36 @@
-# React + Vite
+# Visualize
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A maths site for seeing equations come to life in 2D and 3D. The home page is a landscape made of equations: drag the sun or the waves and watch their equations change.
 
-Currently, two official plugins are available:
+## Tools
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+| Page | What it does |
+|---|---|
+| Graphing (`/2D`) | Plots equations in 2D |
+| 3D (`/3D`) | Plots surfaces in 3D |
+| Calculus (`/calculus`) | Shows derivatives, tangent lines and integrals |
+| Matrix (`/matrix`) | Works out matrix operations and pictures them |
+| Geometry (`/geometry`) | Draws shapes and measures them |
+| Four Function (`/four-function`) | A simple calculator |
 
-## React Compiler
+## Running it
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+You need [Node.js](https://nodejs.org) version 24, or 22.12 and later 22 releases.
 
-## Expanding the ESLint configuration
+```
+npm install
+npm run dev
+```
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+| Command | What it does |
+|---|---|
+| `npm run dev` | Starts the site on your computer |
+| `npm test` | Runs the unit tests |
+| `npm run lint` | Checks the code style |
+| `npm run build` | Builds the site into `dist` |
+
+The pictures in `public/art` are generated. To change them, edit `scripts/generate-artwork.mjs` and run `node scripts/generate-artwork.mjs`.
+
+## Built with
+
+React, Vite, React Router, math.js and three.js.
