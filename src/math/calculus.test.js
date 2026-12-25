@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseEquation } from '../shared/equations.js'
-import { differentiate, integrate, riemannSum } from './calculus.js'
+import { differentiate, integrate, isPole, riemannSum, sizeNearby } from './calculus.js'
 
 const fn = text => parseEquation(text).evaluate
 const slopeOf = text => differentiate(parseEquation(text))
@@ -128,5 +128,49 @@ describe('riemannSum', () => {
 
   it('has no sum when a height is not finite', () => {
     expect(riemannSum(fn('1/x'), 0, 1, 4, 'left').sum).toBeNull()
+  })
+})
+
+describe('poles, long functions and overflow', () => {
+  it('has no slope at a pole that rounding steps beside', () => {
+    const poles = [['tan(x)', Math.PI / 2], ['1/cos(x)', Math.PI / 2], ['sec(x)', Math.PI / 2],
+      ['tan(x)', 3 * Math.PI / 2], ['csc(x)', Math.PI]]
+    for (const [text, x] of poles) {
+      expect(isPole(fn(text), x), text).toBe(true)
+      expect(slopeOf(text).evaluate(x), text).toBeNaN()
+    }
+    for (const [text, x] of [['tan(x)', 1.5707], ['e^x', 30], ['1/x', 1e-20]]) {
+      expect(isPole(fn(text), x), text).toBe(false)
+    }
+  })
+
+  it('gives the slope of a long product or sum quickly', () => {
+    const factors = Array.from({ length: 30 }, (_, i) => i + 1)
+    const product = factors.map(n => `(x-${n})`).join('')
+    const start = performance.now()
+    const derivative = slopeOf(product)
+    const sum = slopeOf(Array(200).fill('x').join('+'))
+    expect(performance.now() - start).toBeLessThan(600)
+    const exact = fn(product)(0.5) * factors.reduce((total, n) => total + 1 / (0.5 - n), 0)
+    expect(derivative.evaluate(0.5) / exact).toBeCloseTo(1, 10)
+    expect(derivative).toMatchObject({ formula: null, isTooLong: true })
+    expect(sum.evaluate(2)).toBe(200)
+  })
+
+  it('differentiates acoth and log2', () => {
+    for (const name of ['acoth', 'arccoth', 'arcoth']) {
+      expect(slopeOf(`${name}(x)`).evaluate(1.9), name).toBeCloseTo(-0.383142, 5)
+    }
+    expect(slopeOf('log2(x)').formula).toBe('1/(x·ln(2))')
+  })
+
+  it('does not call overflow an asymptote', () => {
+    expect(integrate(fn('e^x'), 0, 800).status).toBe('overflow')
+    expect(integrate(fn('e^(1/x)'), -1, 1).status).toBe('diverges')
+  })
+
+  it('measures noise against the values nearby', () => {
+    expect(sizeNearby(fn('e^x'), -30)).toBeLessThan(1e-12)
+    expect(sizeNearby(fn('sin(x)'), Math.PI)).toBeGreaterThan(1e-4)
   })
 })

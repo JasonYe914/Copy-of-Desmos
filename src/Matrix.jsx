@@ -57,22 +57,22 @@ function shownCells(matrix) {
   return matrix.cells.slice(0, matrix.rows).map(row => row.slice(0, matrix.cols))
 }
 
-function formatVector(vector) {
-  return `(${vector.map(entry => formatNumber(entry, 4)).join(', ')})`
+function formatVector(vector, scale) {
+  return `(${vector.map(entry => formatNumber(entry, 4, scale)).join(', ')})`
 }
 
-function formatComplex({ re, im }) {
-  const real = formatNumber(re, 4)
-  const size = formatNumber(Math.abs(im), 4)
+function formatComplex({ re, im }, scale) {
+  const real = formatNumber(re, 4, scale)
+  const size = formatNumber(Math.abs(im), 4, scale)
   if (size === '0') return real
   const imaginary = `${size === '1' ? '' : size}i`
   if (real === '0') return im < 0 ? `−${imaginary}` : imaginary
   return `${real} ${im < 0 ? '−' : '+'} ${imaginary}`
 }
 
-function formatPair({ re, im }) {
-  const real = formatNumber(re, 4)
-  const imaginary = formatComplex({ re: 0, im })
+function formatPair({ re, im }, scale) {
+  const real = formatNumber(re, 4, scale)
+  const imaginary = formatComplex({ re: 0, im }, scale)
   return real === '0' ? `±${imaginary}` : `${real} ± ${imaginary}`
 }
 
@@ -164,14 +164,14 @@ function MatrixEditor({ name, matrix, invalid, onChange }) {
   )
 }
 
-function MatrixOutput({ matrix, label }) {
+function MatrixOutput({ matrix, scale, label }) {
   return (
     <div className="matrix-scroll">
       <table className="matrix-output" aria-label={label}>
         <tbody>
           {matrix.map((row, i) => (
             <tr key={i}>
-              {row.map((value, j) => <td key={j}>{formatNumber(value)}</td>)}
+              {row.map((value, j) => <td key={j}>{formatNumber(value, 6, scale)}</td>)}
             </tr>
           ))}
         </tbody>
@@ -186,16 +186,16 @@ function SolveResult({ result }) {
     return (
       <>
         <p>One solution:</p>
-        <p className="result">x = {formatVector(result.solution)}</p>
+        <p className="result">x = {formatVector(result.solution, result.scale)}</p>
       </>
     )
   }
-  const terms = result.directions.map((direction, i) => ` + ${PARAMETER_NAMES[i]}·${formatVector(direction)}`)
+  const terms = result.directions.map((direction, i) => ` + ${PARAMETER_NAMES[i]}·${formatVector(direction, result.scale)}`)
   const names = PARAMETER_NAMES.slice(0, terms.length).join(', ')
   return (
     <>
       <p>Infinitely many solutions, one for each choice of {names}:</p>
-      <p className="result">x = {formatVector(result.solution)}{terms.join('')}</p>
+      <p className="result">x = {formatVector(result.solution, result.scale)}{terms.join('')}</p>
     </>
   )
 }
@@ -205,13 +205,13 @@ function ReduceResult({ result }) {
     <>
       <p className="result">Rank {result.rank}</p>
       <p>Row-reduced A:</p>
-      <MatrixOutput matrix={result.matrix} label="Row-reduced A" />
+      <MatrixOutput matrix={result.matrix} scale={result.scale} label="Row-reduced A" />
       {result.nullSpace.length === 0
         ? <p>Only x = 0 gives Ax = 0.</p>
         : (
           <>
             <p>Ax = 0 for every mix of:</p>
-            {result.nullSpace.map((vector, i) => <p className="result" key={i}>{formatVector(vector)}</p>)}
+            {result.nullSpace.map((vector, i) => <p className="result" key={i}>{formatVector(vector, result.scale)}</p>)}
           </>
         )}
     </>
@@ -227,16 +227,16 @@ function EigenResult({ result }) {
       {listed.map(({ value, multiplicity, vectors }, i) => (
         <div className="eigen-value" key={i}>
           <p className="result">
-            λ = {typeof value === 'number' ? formatNumber(value) : formatPair(value)}
+            λ = {typeof value === 'number' ? formatNumber(value, 6, result.scale) : formatPair(value, result.scale)}
             {multiplicity > 1 && <span> ({multiplicity} times)</span>}
           </p>
           {typeof value === 'number'
             ? vectors.map((vector, j) => <p key={j}>v = {formatVector(vector)}</p>)
             : vectors.map((vector, j) => (
               <div key={j}>
-                <p>for {formatComplex(value)}: v = ({vector.map(formatComplex).join(', ')})</p>
+                <p>for {formatComplex(value, result.scale)}: v = ({vector.map(part => formatComplex(part)).join(', ')})</p>
                 <p>
-                  for {formatComplex({ re: value.re, im: -value.im })}: v = (
+                  for {formatComplex({ re: value.re, im: -value.im }, result.scale)}: v = (
                   {vector.map(({ re, im }) => formatComplex({ re, im: -im })).join(', ')})
                 </p>
               </div>
@@ -254,8 +254,8 @@ function Result({ operation, result }) {
   if (operation === 'solve') return <SolveResult result={result} />
   if (operation === 'reduce') return <ReduceResult result={result} />
   if (operation === 'eigen') return <EigenResult result={result} />
-  if (operation === 'determinant') return <p className="result">det A = {formatNumber(result.value)}</p>
-  return <MatrixOutput matrix={result.matrix} label="Result" />
+  if (operation === 'determinant') return <p className="result">det A = {formatNumber(result.value, 6, result.scale)}</p>
+  return <MatrixOutput matrix={result.matrix} scale={result.scale} label="Result" />
 }
 
 // The directions worth drawing. When every direction is an eigenvector, no line stands out.
@@ -530,8 +530,8 @@ export default function Matrix() {
     () => (picture.matrix ? eigenLines(eigen(picture.matrix), picture.matrix.length) : null),
     [picture.matrix]
   )
-  const det = picture.matrix ? determinant(blend(picture.matrix, t)).value : null
-  const area = det === null ? '' : formatNumber(Math.abs(det), 4)
+  const { value: det, scale: detScale } = picture.matrix ? determinant(blend(picture.matrix, t)) : {}
+  const area = picture.matrix ? formatNumber(Math.abs(det), 4, detScale) : ''
 
   const running = playing && t < 1 && Boolean(picture.matrix)
 
@@ -601,7 +601,7 @@ export default function Matrix() {
                   />
                   <output>t = {t.toFixed(2)}</output>
                 </div>
-                <p className="result">det = {formatNumber(det, 4)}</p>
+                <p className="result">det = {formatNumber(det, 4, detScale)}</p>
                 <p>{dimension === 2 ? 'Area of the unit square' : 'Volume of the unit cube'}: {area}</p>
                 {det < 0 && (
                   <p className="notice">

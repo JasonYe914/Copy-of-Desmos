@@ -49,6 +49,20 @@
   font-size: 28px;
 }
 
+.calculator-exponent {
+  white-space: nowrap;
+}
+
+@media (max-width: 359px) {
+  .calculator-value {
+    font-size: 28px;
+  }
+
+  .calculator-value--long {
+    font-size: 22px;
+  }
+}
+
 .calculator-display .calculator-value.field-error {
   font-size: var(--text-lg);
 }

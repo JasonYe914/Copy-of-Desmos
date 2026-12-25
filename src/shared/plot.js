@@ -118,7 +118,11 @@ export function drawGrid(ctx, plane, fontFamily) {
   ctx.textAlign = 'center'
   ctx.textBaseline = 'top'
   const xLabelTop = clamp(origin.y + labelGap, labelGap, height - labelSize - labelGap)
-  for (const value of multiples(bounds.xMin, bounds.xMax, gridStep)) {
+  // Long labels, far from the origin, are only written on every few lines so that they don't collide.
+  const xValues = multiples(bounds.xMin, bounds.xMax, gridStep)
+  const widest = Math.max(0, ...xValues.map(value => ctx.measureText(formatTick(value, gridStep)).width))
+  const every = Math.max(1, Math.ceil((widest + 8) / (gridStep * plane.view.scale)))
+  for (const value of xValues.filter(value => Math.round(value / gridStep) % every === 0)) {
     const text = formatTick(value, gridStep)
     const { x } = toPixel(value, 0)
     const halfWidth = ctx.measureText(text).width / 2
@@ -139,9 +143,10 @@ export function drawGrid(ctx, plane, fontFamily) {
   }
 }
 
+// Returns whether any of the curve lies within the plane.
 export function drawEquation(ctx, plane, equation, color, { lineWidth = 3, dash = [] } = {}) {
   const { kind, evaluate } = equation
-  if (kind !== 'y' && kind !== 'x' && kind !== 'implicit') return
+  if (kind !== 'y' && kind !== 'x' && kind !== 'implicit') return false
 
   const { width, height, bounds, view } = plane
   const pixel = (x, y) => {
@@ -176,6 +181,10 @@ export function drawEquation(ctx, plane, equation, color, { lineWidth = 3, dash 
   }
   ctx.stroke()
   ctx.restore()
+
+  const reaches = (from, to, length) => Math.max(from, to) >= 0 && Math.min(from, to) <= length
+  return lines.some(line => line.slice(1).some(([x, y], i) =>
+    reaches(line[i][0], x, width) && reaches(line[i][1], y, height)))
 }
 
 export function createEquation(text, existing) {

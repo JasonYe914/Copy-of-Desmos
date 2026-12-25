@@ -185,3 +185,65 @@ describe('blend', () => {
     expect(blend(A, 0.5)).toEqual([[1, 1], [1.5, 2.5]])
   })
 })
+
+describe('widely different sizes', () => {
+  const uneven = [[1e6, 0], [0, 1e-7]]
+
+  it('keeps real small results', () => {
+    expect(determinant(uneven).value).toBeCloseTo(0.1, 12)
+    expect(inverse(uneven).matrix[0][0]).toBe(1e-6)
+    expect(inverse(uneven).scale).toBe(0)
+    expect(multiply(uneven, uneven).matrix[1][1]).toBeCloseTo(1e-14, 25)
+    expect(determinant([[1e-8, 0], [0, 1e-8]]).value).toBeCloseTo(1e-16, 28)
+    expect(eigen(uneven).values.map(entry => entry.value)).toEqual([1e-7, 1e6])
+  })
+
+  it('turns rounding noise into exact zeros', () => {
+    for (const A of [[[1, 2], [2, 4]], [[0.1, 0.2], [0.3, 0.6]]]) {
+      expect(determinant(A).value).toBe(0)
+      expect(inverse(A).ok).toBe(false)
+      expect(eigen(A).values[0].value).toBe(0)
+    }
+    expect(subtract([[0.3]], [[0.1 + 0.2]]).matrix).toEqual([[0]])
+    expect(add([[0.1 + 0.2]], [[-0.3]]).matrix).toEqual([[0]])
+    expect(multiply([[0.1, -0.3]], [[3], [1]]).matrix).toEqual([[0]])
+    expect(solve([[1, 0], [1, 1]], [0.1 + 0.2, 0.3]).solution[1]).toBe(0)
+  })
+
+  it('keeps exact differences between large numbers', () => {
+    expect(add([[1000000000000]], [[-999999999999]]).matrix).toEqual([[1]])
+    expect(subtract([[1000000000001]], [[1000000000000]]).matrix).toEqual([[1]])
+    expect(multiply([[1000000, -1]], [[1000000], [999999999999]]).matrix).toEqual([[1]])
+    expect(subtract([[1000000000001.5]], [[1000000000000]]).matrix).toEqual([[1.5]])
+    expect(subtract([[1e15 + 0.5]], [[1e15]]).matrix).toEqual([[0.5]])
+    expect(solve([[1, 0], [1, 1]], [1000000000000.5, 1000000000001.5]).solution[1]).toBe(1)
+  })
+
+  it.each([
+    [[[1e15, 1]]],
+    [[[1e15, 0.5]]],
+    [[[1e20, 1e-20]]],
+  ])('never takes a typed value in %j for noise', A => {
+    const zeros = [[0, 0]]
+    expect(transpose(A).matrix).toEqual([[A[0][0]], [A[0][1]]])
+    expect(add(A, zeros).matrix).toEqual(A)
+    expect(subtract(A, zeros).matrix).toEqual(A)
+    expect(scale(1, A).matrix).toEqual(A)
+    expect(multiply([[1]], A).matrix).toEqual(A)
+    expect(reduce(transpose(A).matrix).rank).toBe(1)
+    expect(solve([[1, 0], [0, 1]], A[0]).solution).toEqual(A[0])
+    const diagonal = [[A[0][0], 0], [0, A[0][1]]]
+    expect(inverse(diagonal).matrix[1][1]).toBe(1 / A[0][1])
+    expect(determinant(diagonal).value).toBeCloseTo(A[0][0] * A[0][1], 6)
+    expect(eigen(diagonal).values.map(entry => entry.value)).toEqual([A[0][1], A[0][0]])
+  })
+
+  it.each([
+    [[[-4, -4, 1, -9], [-3, 3, 7, 6], [-7, -2, 5, -5], [4, -7, -4, 1]]],
+    [[[-3, -9, 8, -5, -3], [-6, 0, 4, -5, 3], [-6, 8, -9, -5, 2], [-6, 1, 4, -2, -7], [3, -4, 7, 8, -1]]],
+    [[[-7, 1, 6, 8, 9], [-5, 7, 7, 4, -8], [0, -8, -3, 7, -5], [-9, 4, -4, 4, -2], [-3, -7, 7, 3, 3]]],
+  ])('finds every eigenvalue and vector of %j', matrix => {
+    const { values } = checkedEigen(matrix)
+    expect(values.flatMap(entry => entry.vectors)).toHaveLength(matrix.length)
+  })
+})

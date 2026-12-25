@@ -16,6 +16,8 @@ function parse(equation) {
 function Graph2d(){
   const [equations, setEquations] = useState(() => [createEquation('', [])])
   const [view, setView] = useState(DEFAULT_VIEW)
+  // The ids of valid equations with no curve in the current view, such as "3,5"
+  const [undrawn, setUndrawn] = useState('')
 
   const curves = useMemo(
     () => equations.map(equation => ({ ...equation, parsed: parse(equation) })),
@@ -25,8 +27,15 @@ function Graph2d(){
     curves.filter(curve => curve.parsed.kind === 'error').map(curve => [curve.id, curve.parsed.message])
   )
 
+  const notes = Object.fromEntries(undrawn.split(',').map(id => [id, 'Nothing to draw here.']))
+
   const draw = useCallback((ctx, plane) => {
-    curves.forEach(curve => drawEquation(ctx, plane, curve.parsed, curve.color))
+    const missing = curves.filter(curve => {
+      const isDrawn = drawEquation(ctx, plane, curve.parsed, curve.color)
+      return !isDrawn && curve.parsed.evaluate
+    })
+    // The canvas has no size until it has been measured.
+    if (plane.width > 0) setUndrawn(missing.map(curve => curve.id).join(','))
   }, [curves])
 
   return (
@@ -44,6 +53,7 @@ function Graph2d(){
           equations={equations}
           onChange={setEquations}
           messages={messages}
+          notes={notes}
           placeholder="y = f(x)"
           hint="Press Enter to add another equation."
         />

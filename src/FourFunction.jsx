@@ -46,6 +46,9 @@ export default function FourFunction() {
   const [state, dispatch] = useReducer(press, initialState)
   const { expression, value } = getDisplay(state)
 
+  // The exponent, such as e+35, is kept together when a long value wraps.
+  const [digits, exponent] = value.split(/(?=e[+−])/)
+
   let valueClass = 'calculator-value'
   if (state.error) valueClass += ' field-error'
   else if (value.length > 14) valueClass += ' calculator-value--long'
@@ -74,7 +77,10 @@ export default function FourFunction() {
         <h1>Four function</h1>
         <div className="calculator-display" aria-live="polite" aria-atomic="true">
           <p className="calculator-expression">{expression}</p>
-          <p className={valueClass}>{value}</p>
+          <p className={valueClass}>
+            {digits}
+            {exponent && <span className="calculator-exponent">{exponent}</span>}
+          </p>
         </div>
         <div className="calculator-keys" role="group" aria-label="Calculator keys">
           {BUTTONS.map(button => (

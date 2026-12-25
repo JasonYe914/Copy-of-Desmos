@@ -69,6 +69,10 @@ export function sampleCurve(f, start, end, steps, minJump) {
   let lastInput
   let lastOutput
 
+  // x^x has a value at x = -0.2 but none on either side. Drawing from such a point would leave a fragment.
+  const beside = (Math.abs(end - start) / steps) * 1e-6
+  const isLonePoint = input => !Number.isFinite(f(input - beside)) && !Number.isFinite(f(input + beside))
+
   function endSegment() {
     if (segment.length > 1) segments.push(segment)
     segment = []
@@ -76,7 +80,8 @@ export function sampleCurve(f, start, end, steps, minJump) {
 
   for (let step = 0; step <= steps; step++) {
     const input = start + ((end - start) * step) / steps
-    const output = f(input)
+    let output = f(input)
+    if (Number.isFinite(output) && !Number.isFinite(lastOutput) && isLonePoint(input)) output = NaN
 
     if (Number.isFinite(output)) {
       if (step > 0 && !Number.isFinite(lastOutput)) {

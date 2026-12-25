@@ -272,11 +272,35 @@ button.button:disabled,
   border-left: 4px solid var(--sea-mid);
 }
 
+.graph-panel > .notice {
+  margin: var(--space-4);
+}
+
 .result {
   margin: 0;
   font-family: var(--font-math);
   font-size: var(--text-lg);
   overflow-wrap: anywhere;
+}
+
+/* A short side-by-side screen, such as a phone held sideways: the whole sidebar scrolls. */
+@media (min-width: 820px) and (max-height: 500px) {
+  .equations-sidebar {
+    overflow-y: auto;
+  }
+
+  .equations-sidebar > * {
+    flex: none;
+  }
+
+  .equations-sidebar::after {
+    display: none;
+  }
+
+  .expression-list,
+  .panel-body {
+    overflow-y: visible;
+  }
 }
 
 @media (max-width: 819px) {

@@ -392,6 +392,8 @@ function placeChips(overlay, layout, anchors, size) {
 }
 
 function placeOverlay(overlay, layout, camera, size, sun, time, amplitude) {
+  // On leaving the page, the overlay goes a few frames before the canvas stops.
+  if (!overlay.sun) return
   const sunCentre = [SUN_ORIGIN[0] + sun.x * CELL, SUN_ORIGIN[1] + sun.y * CELL, SUN_ORIGIN[2]]
   const centre = toScreen(camera, size, ...sunCentre)
   const right = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(3)

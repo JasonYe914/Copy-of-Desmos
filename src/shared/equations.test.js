@@ -151,3 +151,106 @@ describe('formatting', () => {
     expect(formatNumber(Math.PI, 3)).toBe('3.14')
   })
 })
+
+describe('powers of negative numbers', () => {
+  it('keeps odd roots and has no value otherwise', () => {
+    expect(valueAt('x^(1/3)', -8)).toBeCloseTo(-2)
+    expect(valueAt('x^(2/3)', -8)).toBeCloseTo(4)
+    expect(valueAt('x^x', -3)).toBeCloseTo(-1 / 27)
+    for (const x of [-1.04, -Math.SQRT2, -0.5]) expect(valueAt('x^x', x), x).toBeNaN()
+  })
+
+  it('works them out quickly', () => {
+    const power = parseEquation('x^x').evaluate
+    const start = performance.now()
+    for (let i = 0; i < 20000; i++) power(-10 + i / 2000.5)
+    expect(performance.now() - start).toBeLessThan(500)
+  })
+})
+
+describe('implicit multiplication', () => {
+  it.each([
+    ['1/x(x+1)', 2, 1.5],
+    ['1/x sin(x)', 2, Math.sin(2) / 2],
+    ['1/(x+1)(x-1)', 3, 0.5],
+    ['1/(x+1)x', 3, 0.75],
+    ['1/2(x+1)', 3, 2],
+    ['1/2x', 4, 2],
+    ['1/2 x', 4, 2],
+    ['2/3x', 3, 2],
+    ['1/2x^2', 4, 8],
+    ['1/-2x', 4, -2],
+    ['x/2x', 3, 4.5],
+    ['1/2pi', 0, Math.PI / 2],
+    ['1/2sin(x)', 1, Math.sin(1) / 2],
+    ['2x^2', 3, 18],
+    ['2x/3', 6, 4],
+    ['e^2x', 3, 3 * Math.E ** 2],
+    ['1/x^2x', 4, 0.25],
+    ['x^2x', 2, 8],
+  ])('reads %s', (text, x, expected) => {
+    expect(valueAt(text, x)).toBeCloseTo(expected, 10)
+    const shown = formatFormula(parseEquation(text).node)
+    expect(valueAt(shown, x), shown).toBeCloseTo(expected, 10)
+  })
+})
+
+describe('percent', () => {
+  it.each([
+    ['10%+x', 5, 5.1],
+    ['10%-x', 3, -2.9],
+    ['x+10%', 5, 5.1],
+    ['x%-3', 5, -2.95],
+    ['|10%|+x', 1, 1.1],
+    ['10%3', 0, 1],
+    ['x%(2)', 5, 1],
+  ])('reads %s', (text, x, expected) => {
+    expect(valueAt(text, x)).toBeCloseTo(expected, 10)
+  })
+})
+
+describe('unusual input', () => {
+  it('reads superscripts and maths letters', () => {
+    expect(valueAt('x²³', 2)).toBe(2 ** 23)
+    expect(valueAt('x⁻²', 2)).toBe(0.25)
+    expect(valueAt('x⁵', 2)).toBe(32)
+    expect(valueAt('𝑥+1', 2)).toBe(3)
+    expect(parseEquation('😀').message).toBe('"😀" can\'t be used here.')
+  })
+
+  it('rejects very long input and reads deep nesting', () => {
+    const message = "That's too long. Use 500 characters or fewer."
+    expect(parseEquation('x+'.repeat(4000) + 'x')).toEqual({ kind: 'error', message })
+    expect(parseNumber('1'.repeat(501))).toEqual({ message })
+    expect(valueAt('('.repeat(249) + 'x' + ')'.repeat(249), 2)).toBe(2)
+    expect(valueAt('-'.repeat(499) + 'x', 2)).toBe(-2)
+  })
+})
+
+describe('formatting large and tiny numbers', () => {
+  it('shows whole numbers in full and real tiny values', () => {
+    expect(formatNumber(1234 * 1001)).toBe('1235234')
+    expect(formatNumber(1e15)).toBe('1000000000000000')
+    expect(formatNumber(1234567.891)).toBe('1234568')
+    expect(formatNumber(1234.5 * 1001)).toBe('1235735')
+    expect(formatNumber(-1234567.891)).toBe('−1234568')
+    expect(formatNumber(12345.678, 4)).toBe('12346')
+    expect(formatNumber(12345.678)).toBe('12345.7')
+    expect(formatNumber(2.9999999999996)).toBe('3')
+    expect(formatNumber(1.5e21 + 0.5)).toBe('1.5e+21')
+    expect(formatNumber(1.23456789e-9, 6, 0)).toBe('1.23457e−9')
+    expect(formatNumber(2.9999999999996)).toBe('3')
+    expect(formatNumber(0.1 + 0.2 - 0.3)).toBe('0')
+    expect(formatNumber(1e-16, 6, 0)).toBe('1e−16')
+    expect(formatNumber(9.4e-14, 6, 9.4e-14)).toBe('9.4e−14')
+  })
+})
+
+describe('rounding noise in typed numbers', () => {
+  it('is zero, while tiny numbers are kept', () => {
+    for (const text of ['0.1+0.2-0.3', 'sin(pi)', 'cos(pi/2)', '2tan(pi)', 'sqrt(2)^2-2']) {
+      expect(parseNumber(text), text).toEqual({ value: 0 })
+    }
+    for (const text of ['1e-20', '10^-20', '-1e-20', 'e^-40']) expect(parseNumber(text).value, text).not.toBe(0)
+  })
+})

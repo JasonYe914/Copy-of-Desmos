@@ -5,6 +5,25 @@ export const math = create(all, { predictable: true })
 // mathjs's own versions are slow and round numbers that are only close to an integer.
 math.import({ floor: Math.floor, ceil: Math.ceil, round: Math.round }, { override: true })
 
+// mathjs looks for a fraction matching the exponent in up to millions of steps, so only the
+// exponents that give a negative number a real power are looked for here: thirds, fifths and so on.
+const MAX_ROOT = 15
+function realPow(x, y) {
+  if (x >= 0 || Number.isInteger(y)) return Math.pow(x, y)
+  if (!Number.isFinite(y)) return (x < -1 && y > 0) || (x > -1 && y < 0) ? NaN : Math.pow(x, y)
+  for (let root = 3; root <= MAX_ROOT; root += 2) {
+    const power = Math.round(y * root)
+    if (Math.abs(y * root - power) <= 1e-12 * Math.abs(power)) {
+      return (power % 2 === 0 ? 1 : -1) * Math.pow(-x, y)
+    }
+  }
+  return NaN
+}
+const mathjsPow = math.pow
+math.import({
+  pow: math.typed('pow', { 'number, number': realPow, 'any, any': (x, y) => mathjsPow(x, y) }),
+}, { override: true })
+
 const VARIABLES = ['x', 'y', 'z']
 const CONSTANTS = ['pi', 'e', 'tau', 'phi']
 const ONE_ARGUMENT_FUNCTIONS = [
@@ -35,13 +54,26 @@ const OPERATORS = new Set(['+', '-', '*', '/', '^', '!', '%'])
 const SYMBOLS = new Set(['+', '-', '*', '/', '^', '!', '%', '(', ')', '|', ',', '√'])
 // What may follow "√x" without leaving it unclear how far the root reaches
 const AFTER_ROOT = new Set([undefined, '+', '-', '*', '/', ')', '|', ','])
-const CHARACTERS = { '²': '^2', '³': '^3', 'π': ' pi ', '×': '*', '÷': '/', '·': '*', '−': '-' }
-const TOKEN = /((?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)|([A-Za-z_][A-Za-z0-9_]*)|(\S)/g
+const CHARACTERS = { 'π': ' pi ', '×': '*', '÷': '/', '·': '*', '−': '-' }
+const SUPERSCRIPTS = '⁰¹²³⁴⁵⁶⁷⁸⁹'
+const SUPERSCRIPT_RUN = /(⁻?)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/g
+// Letters such as 𝑥, as copied from typeset maths
+const MATH_LETTERS = /[\u{1D400}-\u{1D7FF}ℎ]/gu
+const TOKEN = /((?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)|([A-Za-z_][A-Za-z0-9_]*)|(\S)/gu
+const MAX_LENGTH = 500
+const TOO_LONG = `That's too long. Use ${MAX_LENGTH} characters or fewer.`
+const TRIG_FUNCTIONS = ['sin', 'cos', 'tan', 'cot']
 
 class InputError extends Error {}
 
 function normalise(text) {
-  return text.replace(/[²³π×÷·−]/g, character => CHARACTERS[character])
+  return text
+    .replace(MATH_LETTERS, letter => letter.normalize('NFKC'))
+    .replace(SUPERSCRIPT_RUN, (run, minus, digits) => {
+      const exponent = [...digits].map(digit => SUPERSCRIPTS.indexOf(digit)).join('')
+      return minus ? `^(-${exponent}) ` : `^${exponent} `
+    })
+    .replace(/[π×÷·−]/g, character => CHARACTERS[character])
 }
 
 function isKnown(name) {
@@ -92,6 +124,10 @@ function expandRoots(tokens) {
   return expanded
 }
 
+function isName(token) {
+  return token?.type === 'value' || token?.type === 'function'
+}
+
 // Rewrites the tokens into text that mathjs reads the way a person would.
 function toSource(tokens) {
   const output = []
@@ -99,11 +135,15 @@ function toSource(tokens) {
   let depth = 0
   // Whether the last token finishes a value, so that a bar after it can close
   let afterValue = false
+  // Where the latest value begins in the output, which is what a % applies to
+  let operandStart = 0
+  const openStarts = []
 
   tokens.forEach((token, index) => {
     const { type, text } = token
+    const next = tokens[index + 1]
 
-    if (type === 'function' && tokens[index + 1]?.text !== '(') {
+    if (type === 'function' && next?.text !== '(') {
       throw new InputError(`Put brackets after ${text}, like ${text}(x).`)
     }
 
@@ -111,29 +151,53 @@ function toSource(tokens) {
       if (afterValue && openBars.at(-1) === depth) {
         openBars.pop()
         output.push(')')
+        operandStart = openStarts.pop()
         afterValue = true
       } else {
-        // Without the *, mathjs would read ")(" as a function call.
-        if (afterValue && tokens[index - 1].type !== 'number') output.push('*')
+        if (afterValue) output.push('*')
         openBars.push(depth)
+        openStarts.push(output.length)
         output.push('abs', '(')
         afterValue = false
       }
       return
     }
 
+    // The * is always written, as mathjs would otherwise make "x/2x" mean x/(2x). Two numbers in a row
+    // are left to be reported as a mistake.
+    const startsValue = type === 'number' || isName(token) || text === '('
+    if (afterValue && startsValue && !(type === 'number' && tokens[index - 1].type === 'number')) {
+      output.push('*')
+    }
     if (text === '(') {
-      if (afterValue && tokens[index - 1].type !== 'number') output.push('*')
       depth++
+      openStarts.push(tokens[index - 1]?.type === 'function' ? output.length - 1 : output.length)
     }
     if (text === ')') {
       if (openBars.at(-1) === depth) throw new InputError('Every | needs a matching |.')
       if (depth === 0) throw new InputError('There is a ) without a matching (.')
       depth--
+      operandStart = openStarts.pop()
+    }
+    if (type === 'number' || type === 'value') operandStart = output.length
+
+    // A % is a remainder only when a value follows it. Otherwise it means "divided by 100".
+    if (text === '%' && afterValue) {
+      const closesBar = next?.text === '|' && openBars.at(-1) === depth
+      const isRemainder = next?.type === 'number' || isName(next) || next?.text === '(' ||
+        (next?.text === '|' && !closesBar)
+      if (!isRemainder) {
+        output.splice(operandStart, 0, '(')
+        output.push('/', '100', ')')
+        return
+      }
+      output.push(text)
+      afterValue = false
+      return
     }
 
     output.push(text)
-    afterValue = type === 'number' || type === 'value' || text === ')' || text === '!' || text === '%'
+    afterValue = type === 'number' || type === 'value' || text === ')' || text === '!'
   })
 
   const last = tokens.at(-1)?.text
@@ -299,6 +363,7 @@ function read3d(text) {
 
 export function parseEquation(text, dimension = 2) {
   if (!text.trim()) return { kind: 'empty' }
+  if (text.length > MAX_LENGTH) return { kind: 'error', message: TOO_LONG }
   try {
     return dimension === 3 ? read3d(text) : read2d(text)
   } catch (error) {
@@ -307,12 +372,23 @@ export function parseEquation(text, dimension = 2) {
   }
 }
 
+// Sums such as 0.1 + 0.2 - 0.3, and trigonometry such as sin(pi), can miss 0 by a rounding error.
+// A number that is simply tiny, such as 1e-20 or 10^-20, is left as typed.
+function canLeaveNoise(node) {
+  const usesPi = part => part.filter(inner => inner.isSymbolNode && ['pi', 'tau'].includes(inner.name)).length > 0
+  return node.filter(part =>
+    (part.isOperatorNode && (part.fn === 'add' || part.fn === 'subtract')) ||
+    (part.isFunctionNode && TRIG_FUNCTIONS.includes(part.fn.name) && usesPi(part))).length > 0
+}
+
 export function parseNumber(text) {
   if (!text.trim()) return { message: 'Type a number.' }
+  if (text.length > MAX_LENGTH) return { message: TOO_LONG }
   try {
     const { node, variables } = readExpression(normalise(text))
     if (variables.size > 0) return { message: 'Type a number, without x, y or z.' }
-    const value = compileNode(node, [])()
+    let value = compileNode(node, [])()
+    if (Math.abs(value) < 1e-15 && canLeaveNoise(node)) value = 0
     return Number.isFinite(value) ? { value } : { message: "That isn't a finite number." }
   } catch (error) {
     if (!(error instanceof InputError)) throw error
@@ -320,12 +396,19 @@ export function parseNumber(text) {
   }
 }
 
-export function formatNumber(value, digits = 6) {
+// scale is the size of the numbers the value was worked out from. Anything tiny beside it is
+// floating point noise, as in sin(pi). A scale of 0 shows every value as it is.
+export function formatNumber(value, digits = 6, scale = 1) {
   if (Number.isNaN(value)) return 'undefined'
   if (!Number.isFinite(value)) return value > 0 ? '∞' : '−∞'
-  // Results such as sin(pi) are zero apart from floating point noise.
-  const rounded = Math.abs(value) < 1e-12 ? 0 : Number(value.toPrecision(digits))
-  return String(rounded).replaceAll('-', '−')
+  if (Math.abs(value) <= 1e-12 * scale) return '0'
+  // Rounding never changes a digit before the decimal point: whole numbers are shown in full, and a
+  // number with as many whole digits as asked for is rounded to the nearest whole number.
+  const size = Math.abs(value)
+  const whole = Math.round(value)
+  const isShownWhole = size <= 1e15 && (size >= 10 ** (digits - 1) || Math.abs(value - whole) <= 1e-13 * size)
+  const shown = isShownWhole ? whole : Number(value.toPrecision(digits))
+  return String(shown).replaceAll('-', '−')
 }
 
 // How tightly a piece of formula holds together; looser pieces need brackets inside tighter ones.
@@ -333,7 +416,6 @@ const SUM = 1
 const PRODUCT = 2
 const POWER = 4
 const ATOM = 5
-const SUPERSCRIPTS = '⁰¹²³⁴⁵⁶⁷⁸⁹'
 
 function atom(text) {
   return { text, level: ATOM }
@@ -408,7 +490,7 @@ function formatOperator(node) {
 
 function formatPart(node) {
   if (node.isConstantNode) {
-    const text = formatNumber(node.value)
+    const text = formatNumber(node.value, 6, 0)
     return { text, level: text.startsWith('−') ? PRODUCT : ATOM }
   }
   if (node.isSymbolNode) return atom(node.name === 'pi' ? 'π' : node.name)
