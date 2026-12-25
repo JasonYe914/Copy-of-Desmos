@@ -166,7 +166,7 @@ function adapt(f, a, b, seeds, tolerance = 1e-10, lenient = false) {
       const status = Number.isNaN(value) ? 'undefined' : 'diverges'
       throw new IntegralProblem(status, bad ? (bad.a + bad.b) / 2 : (a + b) / 2)
     }
-    if (error <= tolerance * Math.max(1e-3, Math.abs(value))) return { value, error }
+    if (error <= tolerance * Math.max(1e-3, Math.abs(value))) return { value, error, converged: true }
 
     const worst = parts.reduce((found, part) => (part.error > found.error ? part : found))
     const middle = (worst.a + worst.b) / 2
@@ -251,10 +251,28 @@ function scanPoints(a, b) {
     i === SCAN_STEPS ? b : a + ((b - a) * i) / SCAN_STEPS)
 }
 
-// The scan points, plus points packed ever closer around 0 and the bounds. On a very wide
-// range the scan alone steps right over anything narrow near those places.
-function seedPoints(a, b) {
-  const seeds = scanPoints(a, b)
+// Whether the scan sees f turn round at sample i, as it does beside a bump.
+function turnsAt(ys, i) {
+  const before = ys[i] - ys[i - 1]
+  const after = ys[i + 1] - ys[i]
+  return before * after <= 0 && before !== after
+}
+
+// Some scan points, enough for most curves and much quicker than using them all: every tenth,
+// all of them around a turn, where a bump may be, and all of them where f is flat, where a
+// bump can hide between samples.
+function thinScan(xs, ys) {
+  return xs.filter((_, i) =>
+    i % 10 === 0 ||
+    turnsAt(ys, i - 1) || turnsAt(ys, i) || turnsAt(ys, i + 1) ||
+    (ys[i] === ys[i - 1] && ys[i] === ys[i + 1]))
+}
+
+// Where the first intervals of the integration end: the given scan points, plus points packed
+// ever closer around 0 and the bounds, as on a very wide range the scan steps right over
+// anything narrow there.
+function seedPoints(points, a, b) {
+  const seeds = [...points]
   for (const center of [0, a, b]) {
     for (let offset = 1e-6; offset < b - a; offset *= 1.25) {
       seeds.push(center - offset, center + offset)
@@ -264,9 +282,7 @@ function seedPoints(a, b) {
 }
 
 // The inputs between a and b where f is non-finite, jumps or spikes.
-function findSingularPoints(f, a, b) {
-  const xs = scanPoints(a, b)
-  const ys = xs.map(x => f(x))
+function findSingularPoints(f, xs, ys) {
   const points = []
 
   for (let i = 0; i <= SCAN_STEPS; i++) {
@@ -303,6 +319,51 @@ function isAsymptote(f, point, a, b) {
   })
 }
 
+// Adds up the pieces between neighbouring edges.
+function integratePieces(f, edges, singular, seeds) {
+  let value = 0
+  let converged = true
+  let shellError = 0
+  let worstShells = { error: 0, at: edges[0] }
+
+  // end is one edge of a piece, and middle the middle of it.
+  function addHalf(end, middle) {
+    const sign = end < middle ? 1 : -1
+    if (!singular.has(end)) {
+      const half = adapt(f, end, middle, seeds)
+      value += sign * half.value
+      converged &&= half.converged === true
+      return
+    }
+    const half = towards(f, end, middle, seeds)
+    value += sign * half.value
+    shellError += half.error
+    if (half.error > worstShells.error) worstShells = { error: half.error, at: end }
+  }
+
+  for (let i = 0; i + 1 < edges.length; i++) {
+    const left = edges[i]
+    const right = edges[i + 1]
+    if (right - left < 1e-12 * Math.max(1, Math.abs(left))) continue
+    // Each half is separate, so the two sides of a pole can never cancel each other out.
+    addHalf(left, (left + right) / 2)
+    addHalf(right, (left + right) / 2)
+  }
+
+  if (shellError > 1e-6 * Math.max(1, Math.abs(value))) {
+    return { status: 'unreliable', at: worstShells.at }
+  }
+  return { status: 'ok', value, converged }
+}
+
+function finish(f, value, singular, a, b) {
+  const asymptotes = [...singular]
+    .filter(point => isAsymptote(f, point, a, b))
+    .sort((p, q) => p - q)
+    .filter((point, i, points) => i === 0 || point - points[i - 1] > 1e-9)
+  return { status: 'ok', value, asymptotes }
+}
+
 // Returns { status: 'ok' | 'diverges' | 'undefined' | 'unreliable', value, at, asymptotes }.
 // value is only given when the status is 'ok', and at says where the trouble is otherwise.
 export function integrate(f, a, b) {
@@ -313,43 +374,23 @@ export function integrate(f, a, b) {
   }
 
   try {
-    const singular = new Set(findSingularPoints(f, a, b))
+    const xs = scanPoints(a, b)
+    const ys = xs.map(x => f(x))
+    const singular = new Set(findSingularPoints(f, xs, ys))
     const edges = [...new Set([a, ...singular, b])].sort((p, q) => p - q)
-    const seeds = seedPoints(a, b)
-    let value = 0
-    let shellError = 0
-    let worstShells = { error: 0, at: a }
 
-    // end is one edge of a piece, and middle the middle of it.
-    function addHalf(end, middle) {
-      const sign = end < middle ? 1 : -1
-      if (!singular.has(end)) {
-        value += sign * adapt(f, end, middle, seeds).value
-        return
-      }
-      const half = towards(f, end, middle, seeds)
-      value += sign * half.value
-      shellError += half.error
-      if (half.error > worstShells.error) worstShells = { error: half.error, at: end }
+    // A quick attempt is trusted only if every ordinary piece reaches full accuracy. Otherwise
+    // the work is done again, starting from every scan point.
+    try {
+      const quick = integratePieces(f, edges, singular, seedPoints(thinScan(xs, ys), a, b))
+      if (quick.status === 'ok' && quick.converged) return finish(f, quick.value, singular, a, b)
+    } catch (problem) {
+      if (!(problem instanceof IntegralProblem)) throw problem
     }
 
-    for (let i = 0; i + 1 < edges.length; i++) {
-      const left = edges[i]
-      const right = edges[i + 1]
-      if (right - left < 1e-12 * Math.max(1, Math.abs(left))) continue
-      // Each half is separate, so the two sides of a pole can never cancel each other out.
-      addHalf(left, (left + right) / 2)
-      addHalf(right, (left + right) / 2)
-    }
-
-    if (shellError > 1e-6 * Math.max(1, Math.abs(value))) {
-      return { status: 'unreliable', at: worstShells.at, asymptotes: [] }
-    }
-    const asymptotes = [...singular]
-      .filter(point => isAsymptote(f, point, a, b))
-      .sort((p, q) => p - q)
-      .filter((point, i, points) => i === 0 || point - points[i - 1] > 1e-9)
-    return { status: 'ok', value, asymptotes }
+    const full = integratePieces(f, edges, singular, seedPoints(xs, a, b))
+    if (full.status !== 'ok') return { status: full.status, at: full.at, asymptotes: [] }
+    return finish(f, full.value, singular, a, b)
   } catch (problem) {
     if (!(problem instanceof IntegralProblem)) throw problem
     return { status: problem.status, at: problem.at, asymptotes: [] }
