@@ -27,6 +27,7 @@ const COLOR = {
   coralDeep: '#C4501F',
   hullShade: '#A93A17',
   purple: '#8A3FB5',
+  purpleDeep: '#6A2C8F',
 }
 
 // Cells are addressed from the top left; drawing outside the canvas is ignored.
@@ -338,6 +339,26 @@ function drawFourFunctionIcon() {
   return canvas
 }
 
+// The area under a curve
+function drawCalculusIcon() {
+  const canvas = createToolTile(COLOR.purple, COLOR.purpleDeep)
+  const curveAt = x => 4 + 0.35 * (x - 6) + 0.022 * (x - 6) ** 2
+  const axisRow = 18
+
+  for (const left of [6, 10, 14, 18]) {
+    const height = Math.round(curveAt(left + 1.5))
+    canvas.rect(left, axisRow - height, 3, height, COLOR.sun)
+  }
+
+  for (let x = 5; x <= 20; x += 0.1) {
+    canvas.rect(Math.round(x), Math.round(axisRow - 3 - curveAt(x)), 2, 2, COLOR.surface)
+  }
+
+  canvas.rect(3, 3, 2, 17, COLOR.ink)
+  canvas.rect(3, axisRow, 19, 2, COLOR.ink)
+  return canvas
+}
+
 function drawLogo() {
   const canvas = createTile(16, [2, 1], COLOR.seaDeep, COLOR.seaDeeper, 1)
   canvas.fillWhere((x, y) => (x - 8) ** 2 + (y - 5.5) ** 2 <= 3.6 ** 2, COLOR.sun)
@@ -389,6 +410,7 @@ const artwork = {
   'tool-geometry': drawGeometryIcon(),
   'tool-matrix': drawMatrixIcon(),
   'tool-four-function': drawFourFunctionIcon(),
+  'tool-calculus': drawCalculusIcon(),
 }
 
 mkdirSync(ART_DIR, { recursive: true })

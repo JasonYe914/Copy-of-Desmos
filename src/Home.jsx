@@ -1,14 +1,21 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Component, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
 import './Home.css'
 
 const TOOLS = [
-  { name: '3D', icon: '/art/tool-3d.svg' },
-  { name: 'Graphing', icon: '/art/tool-graphing.svg' },
-  { name: 'Geometry', icon: '/art/tool-geometry.svg' },
-  { name: 'Matrix', icon: '/art/tool-matrix.svg' },
-  { name: 'Four Function', icon: '/art/tool-four-function.svg' },
+  { name: '3D', path: '/3D', icon: '/art/tool-3d.svg' },
+  { name: 'Graphing', path: '/2D', icon: '/art/tool-graphing.svg' },
+  { name: 'Geometry', path: '/geometry', icon: '/art/tool-geometry.svg' },
+  { name: 'Matrix', path: '/matrix', icon: '/art/tool-matrix.svg' },
+  { name: 'Four Function', path: '/four-function', icon: '/art/tool-four-function.svg' },
+  { name: 'Calculus', path: '/calculus', icon: '/art/tool-calculus.svg' },
 ]
+
+const VIEW_KEY = 'visualize-home-view'
+const NO_WEBGL_MESSAGE = "3D needs WebGL, which isn't available here. Showing 2D."
+const LOAD_FAILED_MESSAGE = "The 3D view couldn't load. Showing 2D."
+const CONTEXT_LOST_MESSAGE = 'The 3D view stopped working. Showing 2D.'
+const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
 
 // Positions and sizes are in art cells; five cells are one maths unit.
 const CELLS_PER_UNIT = 5
@@ -117,16 +124,57 @@ function clamp(value, min, max) {
   return Math.min(Math.max(value, min), max)
 }
 
-// The sun must also stay inside the hero on narrow screens, without moving from its start.
-function clampSun(hero, { x, y }) {
+// How many cells right of its start the flat sun can go and stay inside the hero.
+function flatSunRoom(hero) {
   const style = getComputedStyle(hero)
   const cell = parseFloat(style.getPropertyValue('--cell'))
   const shift = parseFloat(style.getPropertyValue('--shift'))
-  const room = Math.floor((hero.clientWidth / 2 - shift) / cell - (SUN_RIGHT_EDGE - SCENE_MIDDLE))
+  return Math.floor((hero.clientWidth / 2 - shift) / cell - (SUN_RIGHT_EDGE - SCENE_MIDDLE))
+}
+
+// The sun must also stay inside the hero on narrow screens, without moving from its start.
+function clampSun(room, { x, y }) {
   return {
     x: clamp(x, SUN_LIMITS.minX, clamp(room, 0, SUN_LIMITS.maxX)),
     y: clamp(y, SUN_LIMITS.minY, SUN_LIMITS.maxY),
   }
+}
+
+// The tiny allowance keeps exact half cells rounding up despite floating point error.
+function wholeCells(cells) {
+  return Math.round(cells + 1e-9)
+}
+
+function readSavedView() {
+  try {
+    return localStorage.getItem(VIEW_KEY) === '3d' ? '3d' : '2d'
+  } catch {
+    return '2d'
+  }
+}
+
+function saveView(view) {
+  try {
+    localStorage.setItem(VIEW_KEY, view)
+  } catch {
+    // Storage can be blocked, in which case the choice just isn't remembered.
+  }
+}
+
+function hasWebGL2() {
+  const context = document.createElement('canvas').getContext('webgl2')
+  context?.getExtension('WEBGL_lose_context')?.loseContext()
+  return Boolean(context)
+}
+
+function watchReducedMotion(onChange) {
+  const query = window.matchMedia(REDUCED_MOTION)
+  query.addEventListener('change', onChange)
+  return () => query.removeEventListener('change', onChange)
+}
+
+function prefersReducedMotion() {
+  return window.matchMedia(REDUCED_MOTION).matches
 }
 
 function shiftedSquare(variable, offset) {
@@ -172,9 +220,10 @@ function WaveArrow() {
 }
 
 // An arrow and a text chip, anchored at the point the arrow touches.
-function Equation({ name, column, level, style, chipProps, children }) {
+function Equation({ name, column, level, style, chipProps, anchorRef, children }) {
   return (
     <div
+      ref={anchorRef}
       className={`equation equation--${name}`}
       style={{ '--column': column, '--level': level, ...style }}
       aria-hidden="true"
@@ -185,95 +234,20 @@ function Equation({ name, column, level, style, chipProps, children }) {
   )
 }
 
-function HeroScene() {
-  const [sun, setSun] = useState(SUN_START)
-  const [waveHeight, setWaveHeight] = useState(WAVE_HEIGHT.start)
-  const sunRef = useRef(null)
-  const dragRef = useRef(null)
+// The flat pixel art scene.
+function FlatScene({ sun, waveHeight, sunEquation, waveEquation, isSunAtStart, sunControls, waveControls }) {
   const wave = useMemo(() => drawWave(waveHeight), [waveHeight])
-
-  useEffect(() => {
-    const hero = sunRef.current.parentElement
-    const keepSunInside = () => setSun(current => clampSun(hero, current))
-    window.addEventListener('resize', keepSunInside)
-    return () => window.removeEventListener('resize', keepSunInside)
-  }, [])
-
-  function moveSun(x, y) {
-    setSun(clampSun(sunRef.current.parentElement, { x, y }))
-  }
-
-  function changeWaveHeight(height) {
-    setWaveHeight(clamp(height, WAVE_HEIGHT.min, WAVE_HEIGHT.max))
-  }
-
-  function startDrag(event) {
-    if (event.button !== 0 || dragRef.current) return
-    const handle = event.currentTarget
-    handle.setPointerCapture(event.pointerId)
-    dragRef.current = {
-      item: handle.dataset.drag,
-      pointerId: event.pointerId,
-      pointerX: event.clientX,
-      pointerY: event.clientY,
-      cell: parseFloat(getComputedStyle(handle).getPropertyValue('--cell')),
-      sun,
-      waveHeight,
-    }
-  }
-
-  function drag(event) {
-    const start = dragRef.current
-    if (start?.pointerId !== event.pointerId) return
-    const right = Math.round((event.clientX - start.pointerX) / start.cell)
-    const up = Math.round((start.pointerY - event.clientY) / start.cell)
-    if (start.item === 'sun') moveSun(start.sun.x + right, start.sun.y + up)
-    else changeWaveHeight(start.waveHeight + up)
-  }
-
-  function endDrag(event) {
-    if (dragRef.current?.pointerId === event.pointerId) dragRef.current = null
-  }
-
-  const dragHandlers = {
-    onPointerDown: startDrag,
-    onPointerMove: drag,
-    onPointerUp: endDrag,
-    onPointerCancel: endDrag,
-    onLostPointerCapture: endDrag,
-  }
-
-  function handleSunKey(event) {
-    const step = ARROW_STEPS[event.key]
-    if (!step) return
-    event.preventDefault()
-    moveSun(sun.x + step.x, sun.y + step.y)
-  }
-
-  function handleWaveKey(event) {
-    const step = ARROW_STEPS[event.key]
-    if (!step?.y) return
-    event.preventDefault()
-    changeWaveHeight(waveHeight + step.y)
-  }
-
-  const sunEquation = `${shiftedSquare('x', sun.x)} + ${shiftedSquare('y', sun.y)} = 9`
-  const amplitude = waveHeight === WAVE_HEIGHT.start ? '' : `${waveHeight / CELLS_PER_UNIT} `
-  const waveEquation = `y = ${amplitude}sin(πx/3)`
-  const isSunAtStart = sun.x === SUN_START.x && sun.y === SUN_START.y
 
   return (
     <>
       <div className="hero-art hero-haze" />
       <button
-        ref={sunRef}
         type="button"
         className="hero-art hero-sun"
         style={{ '--column': 192 + sun.x, '--level': 33 + sun.y }}
         aria-label={`Sun, ${sunEquation}. Move it with the arrow keys.`}
         data-drag="sun"
-        onKeyDown={handleSunKey}
-        {...dragHandlers}
+        {...sunControls}
       />
       <div className="hero-art hero-clouds" />
       <div className="hero-art hero-scene" />
@@ -300,17 +274,16 @@ function HeroScene() {
         aria-valuenow={waveHeight / CELLS_PER_UNIT}
         aria-valuetext={waveEquation}
         data-drag="wave"
-        onKeyDown={handleWaveKey}
-        {...dragHandlers}
+        {...waveControls}
         // Swiping the water scrolls the page; touch users drag the wave by its label.
-        onPointerDown={event => event.pointerType !== 'touch' && startDrag(event)}
+        onPointerDown={event => event.pointerType !== 'touch' && waveControls.onPointerDown(event)}
       />
 
       <Equation
         name="sun"
         column={217.5 + sun.x}
         level={60.5 + sun.y}
-        chipProps={{ 'data-drag': 'sun', ...dragHandlers }}
+        chipProps={{ 'data-drag': 'sun', ...sunControls }}
       >
         {sunEquation}
         {isSunAtStart && <span className="drag-hint">drag me</span>}
@@ -321,7 +294,7 @@ function HeroScene() {
         name="wave"
         column={160.5}
         style={{ '--wave-height': waveHeight }}
-        chipProps={{ 'data-drag': 'wave', ...dragHandlers }}
+        chipProps={{ 'data-drag': 'wave', ...waveControls }}
       >
         {waveEquation}
         {waveHeight === WAVE_HEIGHT.start && <span className="drag-hint">drag me</span>}
@@ -330,30 +303,325 @@ function HeroScene() {
   )
 }
 
+// The handles and labels of the 3D scene, which the scene moves into place each frame.
+function SolidOverlay({ overlayRef, waveHeight, sunEquation, isSunAtStart, sunControls, waveControls }) {
+  const amplitude = waveHeight === WAVE_HEIGHT.start ? '' : `${waveHeight / CELLS_PER_UNIT} `
+  const waveText = `y = ${amplitude}e^(z/6) sin(π(x − z + t)/3)`
+  const register = name => node => { overlayRef.current[name] = node }
+
+  return (
+    <>
+      <button
+        ref={register('sunHandle')}
+        type="button"
+        className="hero-sun"
+        aria-label={`Sun, ${sunEquation}. Move it with the arrow keys.`}
+        data-drag="sun"
+        {...sunControls}
+      />
+      <div
+        ref={register('band')}
+        className="wave-band"
+        role="slider"
+        tabIndex={0}
+        aria-label="Wave height"
+        aria-orientation="vertical"
+        aria-valuemin={WAVE_HEIGHT.min / CELLS_PER_UNIT}
+        aria-valuemax={WAVE_HEIGHT.max / CELLS_PER_UNIT}
+        aria-valuenow={waveHeight / CELLS_PER_UNIT}
+        aria-valuetext={waveText}
+        data-drag="wave"
+        {...waveControls}
+        onPointerDown={event => event.pointerType !== 'touch' && waveControls.onPointerDown(event)}
+      />
+
+      <Equation name="sun" anchorRef={register('sun')} chipProps={{ 'data-drag': 'sun', ...sunControls }}>
+        {sunEquation}
+        {isSunAtStart && <span className="drag-hint">drag me</span>}
+      </Equation>
+      <Equation name="hill" anchorRef={register('hill')}>y = 3 − (x² + z²)/9</Equation>
+      <Equation name="mountain" anchorRef={register('mountain')}>y = 6 − |x| − |z|</Equation>
+      <Equation name="wave" anchorRef={register('wave')} chipProps={{ 'data-drag': 'wave', ...waveControls }}>
+        y = {amplitude}e<sup>z/6</sup> sin(π(x − z + t)/3)
+        {waveHeight === WAVE_HEIGHT.start && <span className="drag-hint">drag me</span>}
+      </Equation>
+    </>
+  )
+}
+
+class SceneErrorBoundary extends Component {
+  state = { hasFailed: false }
+
+  static getDerivedStateFromError() {
+    return { hasFailed: true }
+  }
+
+  componentDidCatch() {
+    this.props.onError()
+  }
+
+  render() {
+    return this.state.hasFailed ? null : this.props.children
+  }
+}
+
+function Hero() {
+  const [view, setView] = useState(readSavedView)
+  const [Scene3D, setScene3D] = useState(null)
+  const [isSceneReady, setIsSceneReady] = useState(false)
+  const [failure, setFailure] = useState('')
+  const [hasOrbited, setHasOrbited] = useState(false)
+  const [sun, setSun] = useState(SUN_START)
+  const [waveHeight, setWaveHeight] = useState(WAVE_HEIGHT.start)
+  const reducedMotion = useSyncExternalStore(watchReducedMotion, prefersReducedMotion)
+  const heroRef = useRef(null)
+  const dragRef = useRef(null)
+  const overlayRef = useRef({})
+  const solidToCellsRef = useRef(null)
+  const cameraAzimuthRef = useRef()
+  // The flat scene stays on screen until the 3D one has drawn its first frame.
+  const isSolid = view === '3d' && isSceneReady
+
+  // In 3D the room depends on how far the camera is turned. Without an angle it is the starting one.
+  const limitSun = useCallback((position, azimuth) => {
+    const hero = heroRef.current
+    return clampSun(isSolid ? Scene3D.sunRoom(hero, SUN_LIMITS, azimuth) : flatSunRoom(hero), position)
+  }, [isSolid, Scene3D])
+
+  useEffect(() => {
+    const keepSunInside = () => setSun(limitSun)
+    window.addEventListener('resize', keepSunInside)
+    return () => window.removeEventListener('resize', keepSunInside)
+  }, [limitSun])
+
+  const showFlat = useCallback(message => {
+    setView('2d')
+    setIsSceneReady(false)
+    setFailure(message)
+    setSun(current => clampSun(flatSunRoom(heroRef.current), current))
+  }, [])
+
+  useEffect(() => {
+    if (view !== '3d') return
+    let isCancelled = false
+    async function loadScene() {
+      if (!hasWebGL2()) {
+        showFlat(NO_WEBGL_MESSAGE)
+        return
+      }
+      try {
+        const module = await import('./home3d/Scene3D.jsx')
+        if (!isCancelled) setScene3D(() => module.default)
+      } catch {
+        if (!isCancelled) showFlat(LOAD_FAILED_MESSAGE)
+      }
+    }
+    loadScene()
+    return () => { isCancelled = true }
+  }, [view, showFlat])
+
+  const handleReady = useCallback(() => {
+    setIsSceneReady(true)
+    // The 3D sun has less room than the flat one on some screens.
+    setSun(current => clampSun(Scene3D.sunRoom(heroRef.current, SUN_LIMITS), current))
+  }, [Scene3D])
+  const handleOrbit = useCallback(() => setHasOrbited(true), [])
+  const handleLost = useCallback(() => showFlat(CONTEXT_LOST_MESSAGE), [showFlat])
+
+  function chooseView(chosen) {
+    saveView(chosen)
+    if (chosen === '2d') {
+      showFlat('')
+    } else {
+      setFailure('')
+      setView(chosen)
+    }
+  }
+
+  function changeWaveHeight(height) {
+    setWaveHeight(clamp(height, WAVE_HEIGHT.min, WAVE_HEIGHT.max))
+  }
+
+  // toCells turns a pointer position into scene cells.
+  function startDrag(event, toCells) {
+    if (event.button !== 0 || dragRef.current) return
+    event.currentTarget.setPointerCapture(event.pointerId)
+    dragRef.current = {
+      item: event.currentTarget.dataset.drag,
+      pointerId: event.pointerId,
+      from: toCells(event.clientX, event.clientY),
+      toCells,
+      sun,
+      waveHeight,
+    }
+  }
+
+  function drag(event) {
+    const start = dragRef.current
+    if (start?.pointerId !== event.pointerId) return
+    const to = start.toCells(event.clientX, event.clientY)
+    const right = wholeCells(to.x - start.from.x)
+    const up = wholeCells(to.y - start.from.y)
+    if (start.item === 'sun') setSun(limitSun({ x: start.sun.x + right, y: start.sun.y + up }, cameraAzimuthRef.current))
+    else changeWaveHeight(start.waveHeight + up)
+  }
+
+  function endDrag(event) {
+    if (dragRef.current?.pointerId === event.pointerId) dragRef.current = null
+  }
+
+  const dragHandlers = {
+    onPointerMove: drag,
+    onPointerUp: endDrag,
+    onPointerCancel: endDrag,
+    onLostPointerCapture: endDrag,
+  }
+
+  function handleSunKey(event) {
+    const step = ARROW_STEPS[event.key]
+    if (!step) return
+    event.preventDefault()
+    setSun(limitSun({ x: sun.x + step.x, y: sun.y + step.y }, cameraAzimuthRef.current))
+  }
+
+  function handleWaveKey(event) {
+    const step = ARROW_STEPS[event.key]
+    if (!step?.y) return
+    event.preventDefault()
+    changeWaveHeight(waveHeight + step.y)
+  }
+
+  function flatToCells(handle) {
+    const cell = parseFloat(getComputedStyle(handle).getPropertyValue('--cell'))
+    return (clientX, clientY) => ({ x: clientX / cell, y: -clientY / cell })
+  }
+
+  function solidToCells(handle) {
+    const item = handle.dataset.drag
+    return (clientX, clientY) => solidToCellsRef.current(clientX, clientY, item)
+  }
+
+  const flatSunControls = {
+    ...dragHandlers,
+    onPointerDown: event => startDrag(event, flatToCells(event.currentTarget)),
+    onKeyDown: handleSunKey,
+  }
+  const flatWaveControls = {
+    ...dragHandlers,
+    onPointerDown: event => startDrag(event, flatToCells(event.currentTarget)),
+    onKeyDown: handleWaveKey,
+  }
+  const solidSunControls = {
+    ...dragHandlers,
+    onPointerDown: event => startDrag(event, solidToCells(event.currentTarget)),
+    onKeyDown: handleSunKey,
+  }
+  const solidWaveControls = {
+    ...dragHandlers,
+    onPointerDown: event => startDrag(event, solidToCells(event.currentTarget)),
+    onKeyDown: handleWaveKey,
+  }
+
+  const sunSquares = `${shiftedSquare('x', sun.x)} + ${shiftedSquare('y', sun.y)}`
+  const amplitude = waveHeight === WAVE_HEIGHT.start ? '' : `${waveHeight / CELLS_PER_UNIT} `
+  const isSunAtStart = sun.x === SUN_START.x && sun.y === SUN_START.y
+
+  let message = failure
+  if (view === '3d') {
+    if (!isSceneReady) message = 'Loading the 3D view…'
+    else message = hasOrbited ? '' : 'Drag the scene to look around.'
+  }
+
+  return (
+    <section ref={heroRef} className={isSolid ? 'hero hero--3d' : 'hero'}>
+      <fieldset className="view-switch">
+        <legend className="visually-hidden">Scene view</legend>
+        {['2d', '3d'].map(option => (
+          <label key={option}>
+            <input
+              type="radio"
+              name="home-view"
+              value={option}
+              checked={view === option}
+              onChange={() => chooseView(option)}
+            />
+            <span>{option.toUpperCase()}</span>
+          </label>
+        ))}
+      </fieldset>
+      <div className="hero-text">
+        <h1 className="hero-title">Welcome to Visualize</h1>
+        <h2 className="hero-subtitle">Bring equations to life in both 2D and 3D!</h2>
+        <div className="hero-actions">
+          <Link className="button button--primary" to="/2D">2D Graph</Link>
+          <Link className="button button--secondary" to="/3D">3D Graph</Link>
+        </div>
+        <p className="view-message" role="status">{message}</p>
+      </div>
+      {!isSolid && (
+        <FlatScene
+          sun={sun}
+          waveHeight={waveHeight}
+          sunEquation={`${sunSquares} = 9`}
+          waveEquation={`y = ${amplitude}sin(πx/3)`}
+          isSunAtStart={isSunAtStart}
+          sunControls={flatSunControls}
+          waveControls={flatWaveControls}
+        />
+      )}
+      {view === '3d' && Scene3D && (
+        <SceneErrorBoundary onError={() => showFlat(LOAD_FAILED_MESSAGE)}>
+          <div className="hero-3d">
+            <Scene3D
+              sun={sun}
+              sunLimits={SUN_LIMITS}
+              waveHeight={waveHeight}
+              reducedMotion={reducedMotion}
+              overlayRef={overlayRef}
+              toCellsRef={solidToCellsRef}
+              azimuthRef={cameraAzimuthRef}
+              onReady={handleReady}
+              onOrbit={handleOrbit}
+              onLost={handleLost}
+            />
+            <SolidOverlay
+              overlayRef={overlayRef}
+              waveHeight={waveHeight}
+              sunEquation={`${sunSquares} + z² = 9`}
+              isSunAtStart={isSunAtStart}
+              sunControls={solidSunControls}
+              waveControls={solidWaveControls}
+            />
+          </div>
+        </SceneErrorBoundary>
+      )}
+    </section>
+  )
+}
+
+// Keyboard focus stops the strip, so the focused tile has to be scrolled to.
+function showFocusedTool(event) {
+  if (event.target.matches(':focus-visible')) event.target.scrollIntoView({ block: 'nearest', inline: 'center' })
+}
+
 export default function Home() {
   return (
     <div className="home">
-      <section className="hero">
-        <div className="hero-text">
-          <h1 className="hero-title">Welcome to Visualize</h1>
-          <h2 className="hero-subtitle">Bring equations to life in both 2D and 3D!</h2>
-          <div className="hero-actions">
-            <Link className="button button--primary" to="/2D">2D Graph</Link>
-            <Link className="button button--secondary" to="/3D">3D Graph</Link>
-          </div>
-        </div>
-        <HeroScene />
-      </section>
+      <Hero />
 
-      <section className="tool-strip">
+      <section
+        className="tool-strip"
+        onFocus={showFocusedTool}
+        onBlur={event => { event.currentTarget.scrollLeft = 0 }}
+      >
         <div className="tool-track">
           {[0, 1, 2].map(copy => (
             <div className="tool-group" key={copy} aria-hidden={copy > 0}>
               {TOOLS.map(tool => (
-                <figure className="tool" key={tool.name}>
+                <Link className="tool" key={tool.name} to={tool.path} tabIndex={copy > 0 ? -1 : undefined}>
                   <img src={tool.icon} alt="" width="96" height="96" />
-                  <figcaption>{tool.name}</figcaption>
-                </figure>
+                  <span>{tool.name}</span>
+                </Link>
               ))}
             </div>
           ))}
