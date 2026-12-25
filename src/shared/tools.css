@@ -1,0 +1,311 @@
+.container {
+  display: flex;
+  flex: none;
+  width: 100%;
+  height: calc(100dvh - var(--nav-height));
+  margin: 0;
+}
+
+.graph-panel {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+/* Absolute, so the canvas can't affect the size of the panel it is measured from. */
+.canva {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  cursor: crosshair;
+  user-select: none;
+  touch-action: none;
+}
+
+/* Inside the canvas, because the panel clips anything outside it. */
+.canva:focus-visible {
+  outline-offset: -3px;
+}
+
+.graph-controls {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.icon-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  font: inherit;
+  font-size: var(--text-lg);
+  line-height: 1;
+  color: var(--ink);
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  cursor: pointer;
+}
+
+.icon-button:hover {
+  background: var(--sea-foam);
+}
+
+button.button {
+  font: inherit;
+  font-weight: 600;
+  line-height: 1;
+  border: 0;
+  cursor: pointer;
+}
+
+button.button:disabled,
+.icon-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.equations-sidebar {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: 360px;
+  min-height: 0;
+  background: var(--surface);
+  border-left: 2px solid var(--ink);
+}
+
+.equations-sidebar h2 {
+  margin: 0;
+  padding: var(--space-3);
+  font-size: var(--text-xl);
+  font-weight: 400;
+  line-height: 1.2;
+  border-bottom: 2px solid var(--ink);
+}
+
+.equations-sidebar::after {
+  content: "";
+  flex: none;
+  height: 60px;
+  margin-top: auto;
+  background: url('/art/wave.svg') left bottom / 120px 60px repeat-x;
+}
+
+.expression-list {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.expression-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 48px;
+  padding: 0 var(--space-3);
+  border-bottom: 1px solid var(--rule);
+}
+
+.expression-row:hover {
+  background: var(--paper);
+}
+
+/* Drawn inside the row so the scrolling list can't clip it. */
+.expression-row:focus-within {
+  outline: 3px solid var(--sea-deep);
+  outline-offset: -3px;
+}
+
+.swatch {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--surface);
+}
+
+.expression-row input {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  padding: 0;
+  font-family: var(--font-math);
+  font-size: 20px;
+  font-style: italic;
+  font-synthesis: style;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+}
+
+.expression-row input:focus-visible {
+  outline: none;
+}
+
+.expression-row .icon-button {
+  margin-right: calc(-1 * var(--space-2));
+  color: var(--ink-soft);
+  background: transparent;
+  border: 0;
+}
+
+.expression-row .icon-button:hover {
+  color: var(--ink);
+  background: var(--sea-foam);
+}
+
+/* The delay keeps a message from flashing up while an equation is still being typed. */
+.expression-error {
+  padding: var(--space-1) var(--space-3) var(--space-2);
+  border-bottom: 1px solid var(--rule);
+  animation: show-late 1ms 400ms backwards;
+}
+
+@keyframes show-late {
+  from {
+    visibility: hidden;
+    height: 0;
+    padding-block: 0;
+    border-width: 0;
+    overflow: hidden;
+  }
+}
+
+.list-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+}
+
+.expression-row input::placeholder {
+  color: var(--ink-soft);
+  opacity: 1;
+}
+
+.equations-hint {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--ink-soft);
+}
+
+.panel-body {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.panel-section {
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--rule);
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.field input,
+.field select {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  font-family: var(--font-math);
+  font-size: var(--text-md);
+  color: var(--ink);
+  background: var(--surface);
+  border: 2px solid var(--ink);
+}
+
+.field input[aria-invalid="true"] {
+  border-color: #A8320F;
+}
+
+.field-error {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: #A8320F;
+}
+
+/* A mode toggle: buttons with aria-pressed. */
+.segmented {
+  display: flex;
+  border: 2px solid var(--ink);
+}
+
+.segmented button {
+  flex: 1;
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--surface);
+  border: 0;
+  cursor: pointer;
+}
+
+.segmented button[aria-pressed="true"] {
+  color: var(--surface);
+  background: var(--ink);
+}
+
+.notice {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--paper);
+  border-left: 4px solid var(--sea-mid);
+}
+
+.result {
+  margin: 0;
+  font-family: var(--font-math);
+  font-size: var(--text-lg);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 819px) {
+  button.button {
+    min-height: 44px;
+  }
+
+  .container {
+    flex-direction: column;
+    height: auto;
+  }
+
+  .graph-panel {
+    flex: none;
+    height: 55dvh;
+  }
+
+  .equations-sidebar {
+    width: 100%;
+    border-left: 0;
+    border-top: 2px solid var(--ink);
+  }
+
+  .equations-sidebar::after {
+    display: none;
+  }
+
+  .expression-list,
+  .panel-body {
+    overflow-y: visible;
+  }
+}
